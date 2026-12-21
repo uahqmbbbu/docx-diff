@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../.."
 root=testdata/paper-history
 out=${1:-report/history}
 mkdir -p "$out"
@@ -27,5 +27,5 @@ export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$PWD/.tools/bundle"
   if ((rc>1)); then echo "$dir error"; cat "$dir/log"; exit 1; fi
   jq -e --argjson rc "$rc" "(.summary.total==(.changes|length)) and ((.summary.total>0)==(\$rc==1))" "$dir/diff.json" >/dev/null
 ' _
-node history-index.mjs "$out"
-node history-text.mjs "$out"
+node tests/history/index.mjs "$out"
+node tests/history/text.mjs "$out"

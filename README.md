@@ -40,17 +40,23 @@ cellMerge 说明单元格跨列和横纵合并状态，表格位置仍按物理�
 表格增删行列的 cellChanges 保留各节点记录，位置按物理单元格计算
 HTML 嵌入 PNG、JPEG、GIF 和 WebP，每图不超过 6 MiB，每个输入最多 16 MiB，JSON 只保留图片摘要
 公式按 OMML 结构转线性记法，批注引用正文最多 512 个 UTF-16 代码单元
-src/ 命令行与离线 HTML 报告，已看状态只在当前页面有效
+src/Cli/ 命令行参数和文本输出
+src/Analysis/ 数值、表格和引用核查
+src/Report/ 离线 HTML 模板与报告生成，已看状态只在当前页面有效
+docs/使用说明.txt 随 Windows 发行包提供的使用说明
+examples/ 合成样稿与示例报告
+dist/ 本地构建的 Windows 和 Linux 发行包
 vendor/DocRefract.Core 基于 https://github.com/jinyounghub/docrefract/tree/v0.2.4 的 DOCX 比较核心
 licenses/ 第三方许可
 ./build.sh 用项目 .tools/sdk 或 PATH 内的 .NET 10 SDK 构建，打包需要 zip 和 tar
-./test.sh 使用 jq 验证 Linux 发行版
-./test-complex.sh 验证拆段、合段、移动改写和易误配用例，依赖 zip 和 jq
-./test-word.sh 验证格式、公式、引用域、图片、表格和协作记录，依赖 unzip、zip 和 jq
-./test-objects.sh 验证引用、链接、编号、图表、合并单元格、输出格式和筛选，依赖 unzip、zip 和 jq
-./test-numbering.sh 验证多级列表、样式继承、重启和 SEQ 题注，依赖 unzip、zip 和 jq
-./test-research.sh 验证数值、书签、整表对照和正文与 SI 的引用核查，依赖 unzip、zip 和 jq
-./test-history.sh 读取本地 testdata/paper-history，需 Node.js、jq、unzip，生成 report/history/index.html
+./test.sh 运行 tests/ 下的六组合成测试，依赖 jq、zip 和 unzip
+./test.sh basic 验证 Linux 发行版和命令行退出码
+./test.sh complex 验证拆段、合段、移动改写和易误配用例，依赖 zip 和 jq
+./test.sh word 验证格式、公式、引用域、图片、表格和协作记录，依赖 unzip、zip 和 jq
+./test.sh objects 验证引用、链接、编号、图表、合并单元格、输出格式和筛选，依赖 unzip、zip 和 jq
+./test.sh numbering 验证多级列表、样式继承、重启和 SEQ 题注，依赖 unzip、zip 和 jq
+./test.sh research 验证数值、书签、整表对照和正文与 SI 的引用核查，依赖 unzip、zip 和 jq
+./test.sh history 读取本地 testdata/paper-history，需 Node.js、jq、unzip，生成 report/history/index.html
 历史回归依赖本地私有样稿，公开仓库与发行包均不含该数据
 仅空白分片或改字造成的区间偏移不计为格式变化
 改写中的重复文字按附近上下文和出现次序定位格式移动，重复次数改变且上下文无法区分时可能漏报

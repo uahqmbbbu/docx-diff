@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 tool=${1:-dist/linux-x64/docx-diff}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

@@ -14,6 +14,6 @@ done
 for rid in linux-x64 win-x64; do
   cp ".tools/packages/microsoft.netcore.app.runtime.$rid/"*/THIRD-PARTY-NOTICES.TXT "dist/$rid/licenses/"
 done
-cp 使用说明.txt dist/win-x64/
+cp docs/使用说明.txt dist/win-x64/
 (cd dist/win-x64 && zip -qr ../docx-diff-win-x64.zip docx-diff.exe 使用说明.txt licenses)
 tar czf dist/docx-diff-linux-x64.tar.gz -C dist/linux-x64 docx-diff licenses

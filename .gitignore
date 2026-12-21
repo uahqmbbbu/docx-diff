@@ -12,3 +12,6 @@ testdata/paper-history/
 *.docx
 !/examples/before.docx
 !/examples/after.docx
+
+# Local drafts, prototype tools and past test runs
+/.archive/
