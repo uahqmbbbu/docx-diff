@@ -25,6 +25,7 @@ internal sealed partial class DocxDocumentExtractor
                 "vertAlign" when value == "superscript" => "上标",
                 "vertAlign" when value == "subscript" => "下标",
                 "color" => "颜色 " + value, "highlight" => "底色 " + value,
+                "shd" when value!="nil" && Attr(e,"fill") is not ("" or "auto") => "底纹 " + Attr(e,"fill"),
                 "sz" when int.TryParse(value,out var size) => FormattableString.Invariant($"{size/2.0} pt"),
                 "rFonts" => "字体 " + (Attr(e,"eastAsia")+" "+Attr(e,"ascii")).Trim(),
                 "rStyle" => "字符样式 " + value,

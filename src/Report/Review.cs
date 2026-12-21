@@ -172,13 +172,48 @@ static partial class Review
         });
     }
 
-    // Align Latin words and individual CJK characters. Bound memory for long paragraphs.
+    // Word's named highlights use a fixed palette, unlike CSS named colors.
+    static string? HighlightColor(string name) => name switch
+    {
+        "black"=>"000000", "blue"=>"0000FF", "cyan"=>"00FFFF", "green"=>"00FF00",
+        "magenta"=>"FF00FF", "red"=>"FF0000", "yellow"=>"FFFF00", "white"=>"FFFFFF",
+        "darkBlue"=>"000080", "darkCyan"=>"008080", "darkGreen"=>"008000", "darkMagenta"=>"800080",
+        "darkRed"=>"800000", "darkYellow"=>"808000", "darkGray"=>"808080", "lightGray"=>"C0C0C0",
+        _=>null
+    };
+
+    static double Luminance(string rgb)
+    {
+        double Channel(int offset)
+        {
+            double c=Convert.ToInt32(rgb.Substring(offset,2),16)/255.0;
+            return c<=0.04045 ? c/12.92 : Math.Pow((c+0.055)/1.055,2.4);
+        }
+        return 0.2126*Channel(0)+0.7152*Channel(2)+0.0722*Channel(4);
+    }
+
     static string Styled(string encoded,string style)
     {
+        static string? Rgb(string value) => value.Length==6 && value.All(char.IsAsciiHexDigit) ? value : null;
+        string? foreground=null,highlight=null,fill=null;
         foreach(var label in style.Split(" · "))
         {
             var tag=label switch { "加粗"=>"strong", "斜体"=>"em", "上标"=>"sup", "下标"=>"sub", _=>null };
             if(tag!=null) encoded=$"<{tag}>{encoded}</{tag}>";
+            else if(label.StartsWith("颜色 ",StringComparison.Ordinal)) foreground=Rgb(label[3..]);
+            else if(label.StartsWith("底色 ",StringComparison.Ordinal)) highlight=HighlightColor(label[3..]);
+            else if(label.StartsWith("底纹 ",StringComparison.Ordinal)) fill=Rgb(label[3..]);
+        }
+        if((highlight??fill) is {} background)
+        {
+            foreground??=Luminance(background)<0.179 ? "FFFFFF" : "000000";
+            return $"<span class='ink' style='color:#{foreground};background-color:#{background}'>{encoded}</span>";
+        }
+        if(foreground!=null)
+        {
+            // Leave midtones on the report background in both color schemes.
+            var contrast=Luminance(foreground) switch { <0.16=>" dark-ink", >0.28=>" light-ink", _=>"" };
+            return $"<span class='ink{contrast}' style='color:#{foreground}'>{encoded}</span>";
         }
         return encoded;
     }
@@ -230,6 +265,7 @@ static partial class Review
 
     static (string,string) Highlight(string a,string b) => HighlightRuns(new(a,null),new(b,null));
 
+    // Align Latin words and individual CJK characters. Bound memory for long paragraphs.
     static (string,string) HighlightRuns(InlineText original, InlineText modified)
     {
         var a=original.Text;

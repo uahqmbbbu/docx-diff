@@ -813,6 +813,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             $"strike={On(properties?.Strike)}",
             $"color={properties?.Color?.Val?.Value}",
             $"highlight={properties?.Highlight?.Val?.InnerText}",
+            $"shading={properties?.Shading?.Fill?.Value}",
         });
     }
 

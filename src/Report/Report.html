@@ -90,6 +90,10 @@ section b,section>small{display:none}
 section p,.lead{white-space:pre-wrap;font:17px/1.75 var(--serif);font-variant-numeric:lining-nums}
 del,ins{text-decoration:none;border-radius:4px;padding:2px 1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 del{background:var(--del);color:var(--del-text)}ins{background:var(--ins);color:var(--ins-text)}
+.ink{print-color-adjust:exact}.light-ink{background:#222}
+@media screen and (prefers-color-scheme:dark){.dark-ink{background:#fff}.light-ink{background:transparent}}
+del .ink{border-bottom:2px dashed var(--del-text)}ins .ink{border-bottom:2px solid var(--ins-text)}
+mark .ink{border-bottom:2px solid var(--mark-text)}
 [data-op=Insert] .new,[data-op=Delete] .old{padding:18px 22px 20px;border-radius:14px}
 [data-op=Insert] .new{background:var(--ins-soft)}[data-op=Delete] .old{background:var(--del-soft)}
 [data-op=Insert] .new p>ins,[data-op=Delete] .old p>del{background:none;color:inherit;padding:0}

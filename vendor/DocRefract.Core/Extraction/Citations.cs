@@ -13,6 +13,8 @@ internal sealed partial class DocxDocumentExtractor
     {
         public readonly StringBuilder Code = new();
         public readonly StringBuilder Display = new();
+        public string? Data;
+        public string? AuxiliaryData;
         public bool Result;
     }
 
@@ -23,15 +25,16 @@ internal sealed partial class DocxDocumentExtractor
         {
             if (HasDeletedRunAncestor(e)) continue;
             if (e is SimpleField simple) AddField(info,Attr(simple,"instr"),ElementText(simple));
-            if (e is FieldChar)
+            if (e is FieldChar marker)
             {
                 switch (Attr(e,"fldCharType"))
                 {
-                    case "begin": stack.Push(new()); break;
+                    case "begin": stack.Push(new() { Data=marker.FieldData?.InnerText }); break;
                     case "separate" when stack.Count>0: stack.Peek().Result=true; break;
                     case "end" when stack.TryPop(out var done):
-                        AddField(info,done.Code.ToString(),done.Display.ToString());
-                        if (stack.TryPeek(out var outer) && outer.Result) outer.Display.Append(done.Display);
+                        stack.TryPeek(out var outer);
+                        AddField(info,done.Code.ToString(),done.Display.ToString(),done.Data,done.AuxiliaryData,outer);
+                        if (outer?.Result==true) outer.Display.Append(done.Display);
                         break;
                 }
             }
@@ -43,7 +46,38 @@ internal sealed partial class DocxDocumentExtractor
         }
     }
 
-    private static void AddField(WordInfo info,string instruction,string display)
+    private static string? EndNoteKey(string xml)
+    {
+        try
+        {
+            using var reader=XmlReader.Create(new StringReader(xml),
+                new XmlReaderSettings { DtdProcessing=DtdProcessing.Prohibit, XmlResolver=null });
+            var cites=XElement.Load(reader).DescendantsAndSelf().Where(e=>e.Name.LocalName=="Cite").ToArray();
+            if(cites.Length==0 || cites.Any(c=>!c.Elements().Any(x=>x.Name.LocalName=="RecNum" && !string.IsNullOrWhiteSpace(x.Value))))
+                return null;
+            return string.Join(" | ",cites.Select(c=>string.Join(" ",c.Elements()
+                .Where(x=>x.Name.LocalName is "RecNum" or "Pages" or "Prefix" or "Suffix")
+                .Select(x=>x.Name.LocalName+"="+x.Value))));
+        }
+        catch(XmlException) { return null; }
+    }
+
+    private static readonly UTF8Encoding FieldEncoding=new(false,true);
+
+    private static string? EndNoteDataKey(string? data)
+    {
+        if(string.IsNullOrWhiteSpace(data)) return null;
+        try
+        {
+            var xml=FieldEncoding.GetString(Convert.FromBase64String(data));
+            return EndNoteKey(xml.TrimStart('\uFEFF').TrimEnd('\0'));
+        }
+        catch(FormatException) { return null; }
+        catch(DecoderFallbackException) { return null; }
+    }
+
+    private static void AddField(WordInfo info,string instruction,string display,
+        string? data=null,string? auxiliary=null,Field? outer=null)
     {
         var code=instruction.Trim();
         var fields=code.Split((char[]?)null,3,StringSplitOptions.RemoveEmptyEntries);
@@ -51,6 +85,11 @@ internal sealed partial class DocxDocumentExtractor
         // EN.CITE.DATA is an auxiliary field, not a second citation.
         var kind=fields[0].ToUpperInvariant();
         var addin=kind=="ADDIN" ? fields[1].ToUpperInvariant() : "";
+        if(addin=="EN.CITE.DATA")
+        {
+            if(outer!=null && !string.IsNullOrWhiteSpace(data)) outer.AuxiliaryData=data;
+            return;
+        }
         string source;
         string? key=null;
         if (addin=="ZOTERO_ITEM")
@@ -85,17 +124,12 @@ internal sealed partial class DocxDocumentExtractor
         {
             source="EndNote";
             var start=code.IndexOf('<');
-            if(start>=0) try
-            {
-                using var reader=XmlReader.Create(new StringReader(code[start..]),new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null});
-                var xml=XElement.Load(reader);
-                var cites=xml.DescendantsAndSelf().Where(e=>e.Name.LocalName=="Cite").ToArray();
-                if(cites.Length>0 && cites.All(c=>c.Elements().Any(x=>x.Name.LocalName=="RecNum" && !string.IsNullOrWhiteSpace(x.Value))))
-                    key=string.Join(" | ",cites.Select(c=>
-                    string.Join(" ",c.Elements().Where(x=>x.Name.LocalName is "RecNum" or "Pages" or "Prefix" or "Suffix")
-                        .Select(x=>x.Name.LocalName+"="+x.Value))));
-            }
-            catch(XmlException) { }
+            if(start>=0) key=EndNoteKey(code[start..]);
+            key??=EndNoteDataKey(data);
+            if(key==null && auxiliary!=data) key=EndNoteDataKey(auxiliary);
+            // Even unreadable fields with identical instructions may refer to different records.
+            if(key==null && (data!=null || auxiliary!=null))
+                key="unparsed:"+HashText(code+"\0"+data+"\0"+auxiliary);
         }
         else if(kind=="CITATION")
         {

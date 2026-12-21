@@ -214,3 +214,63 @@ jq -e 'all(.warnings[];contains("文献域")|not)' "$tmp/result"
 run cited broken
 check '.citationChange=="unknown"'
 jq -e 'any(.warnings[];contains("EndNote") and contains("body/p[0001]"))' "$tmp/result"
+
+# Word highlights override run shading. Automatic text follows the background.
+for name in colors recolored; do
+  fill=112233; word=before
+  if [[ $name == recolored ]]; then fill=EEF4FF; word=after; fi
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w"><w:body>
+<w:p><w:r><w:rPr><w:color w:val="auto"/><w:shd w:val="clear" w:fill="$fill"/></w:rPr><w:t>底纹</w:t></w:r></w:p>
+<w:p><w:r><w:t>比较 </w:t></w:r><w:r><w:rPr><w:b/><w:color w:val="A00022"/><w:highlight w:val="green"/><w:shd w:val="clear" w:fill="ABCDEF"/><w:vertAlign w:val="superscript"/></w:rPr><w:t>$word</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:color w:val="2030a0"/><w:highlight w:val="none"/></w:rPr><w:t>单色 $word</w:t></w:r></w:p>
+</w:body></w:document>
+XML
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+run colors recolored
+check '.category=="format" and (.afterInfo.formatting[0].style | contains("底纹 EEF4FF"))'
+html="$tmp/report/index.html"
+grep -Fq "<mark><span class='ink' style='color:#FFFFFF;background-color:#112233'>底纹</span></mark>" "$html"
+grep -Fq "<mark><span class='ink' style='color:#000000;background-color:#EEF4FF'>底纹</span></mark>" "$html"
+grep -Fq "<del><span class='ink' style='color:#A00022;background-color:#00FF00'><strong><sup>before</sup></strong></span></del>" "$html"
+grep -Fq "<ins><span class='ink' style='color:#A00022;background-color:#00FF00'><strong><sup>after</sup></strong></span></ins>" "$html"
+grep -Fq "style='color:#2030a0'>after</span></ins>" "$html"
+
+# Long EndNote fields store NUL-terminated UTF-8 XML in the opening marker.
+for name in inline both auxiliary primary bad1 bad2; do
+  rec=7; display=1-4; main=''; nested=''; inline=''
+  if [[ $name == primary ]]; then rec=8; fi
+  xml="<EndNote><Cite><RecNum>3</RecNum></Cite><Cite><RecNum>4</RecNum></Cite><Cite><RecNum>5</RecNum></Cite><Cite><RecNum>$rec</RecNum><Suffix>附</Suffix></Cite></EndNote>"
+  data=$(printf '%s\0' "$xml" | base64)
+  case "$name" in
+    inline) inline=$(printf '%s' "$xml" | sed 's/</\&lt;/g;s/>/\&gt;/g'); display='[1–4]' ;;
+    both) main=$data; nested=$data ;;
+    primary) main=$data ;;
+    auxiliary) nested=$data ;;
+    bad1) main='!broken!' ;;
+    bad2) main=$(printf '<EndNote>' | base64) ;;
+  esac
+  if [[ -n $main ]]; then main="<w:fldData>$main</w:fldData>"; fi
+  if [[ -n $nested ]]; then
+    nested="<w:r><w:fldChar w:fldCharType=\"begin\"><w:fldData>$nested</w:fldData></w:fldChar></w:r><w:r><w:instrText> ADDIN EN.CITE.DATA </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>"
+  fi
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w"><w:body><w:p>
+<w:r><w:fldChar w:fldCharType="begin">$main</w:fldChar></w:r>
+<w:r><w:instrText> ADDIN EN.CITE $inline</w:instrText></w:r>$nested
+<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>$display</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>
+</w:p></w:body></w:document>
+XML
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+for name in both auxiliary; do
+  run inline "$name"
+  check '.citationChange=="display" and (.afterInfo.citations|length)==1 and .afterInfo.citations[0].key=="RecNum=3 | RecNum=4 | RecNum=5 | RecNum=7 Suffix=附"'
+  jq -e 'all(.warnings[];contains("文献域")|not)' "$tmp/result"
+done
+run both primary
+check '.citationChange=="reference" and .beforeText==.afterText and (.afterInfo.citations[0].key|contains("RecNum=8"))'
+run bad1 bad2
+check '.citationChange=="unknown" and .beforeInfo.citations[0].key!=.afterInfo.citations[0].key'
+jq -e 'any(.warnings[];contains("EndNote 有 1 个文献域未解析"))' "$tmp/result"
