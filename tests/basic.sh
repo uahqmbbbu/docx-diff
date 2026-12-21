@@ -9,6 +9,13 @@ old=examples/before.docx
 new=examples/after.docx
 "$tool" "$old" "$old" --json > "$tmp/same"
 jq -e '.summary.total==0' "$tmp/same"
+tag=$(jq -er '.engine.toolVersion' "$tmp/same")
+schema=$(jq -er '.schemaVersion' "$tmp/same")
+[[ $tag == v* && $("$tool" --version) == "docx-diff $tag · JSON $schema" ]]
+if [[ -n ${RELEASE_TAG:-} ]]; then test "$tag" = "$RELEASE_TAG"; fi
+jq -e '.engine.coreVersion | length>0' "$tmp/same"
+tar xOf dist/docx-diff-linux-x64.tar.gz AGENT.md | cmp - docs/AGENT.md
+unzip -p dist/docx-diff-win-x64.zip AGENT.md | cmp - docs/AGENT.md
 code=0
 "$tool" "$old" "$new" --json --out "$tmp" > "$tmp/stdout" || code=$?
 test "$code" = 1

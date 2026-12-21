@@ -1,0 +1,29 @@
+name: Build release packages
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build from the release tag
+        run: ./build.sh
+      - name: Run public tests
+        run: ./test.sh
+      - name: Attach both packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" dist/docx-diff-linux-x64.tar.gz dist/docx-diff-win-x64.zip

@@ -11,7 +11,7 @@ WSL 运行 ./dist/linux-x64/docx-diff examples/before.docx examples/after.docx -
 --section Methods 在任一版本按 Word 大纲标题关键词筛选，含子章节，无匹配标题返回 2
 --context 2 输出前后各两段，范围 0–100，JSON 分别存入 beforeContext 和 afterContext
 终端上下文优先使用改稿，删除时使用原稿，--out 指定的目录始终写所选范围的完整 JSON 和 HTML
---version 查看引擎版本和 JSON 版本
+--version 查看发行标签和 JSON 版本，完整 JSON 的 engine.coreVersion 保留内部引擎版本
 --numbers 筛选数值、科学计数法、指数和常见单位的变化，numbers.before 和 numbers.after 保留写法及次序
 --bookmarks 筛选正文书签变化，beforeBookmark 和 afterBookmark 保存名称、位置、预览及摘要，忽略 _GoBack
 --numbers 和 --bookmarks 同用时取并集，可叠加 --section、--json、--unified 或 --markdown
@@ -22,6 +22,7 @@ coverage 统计书签、内部链接、题注、文字引用和未联查的 SI �
 数值筛选也可能包括年份和引文编号，复杂公式及公式图片需另行核查
 tables 含涉及改动的完整表格，按物理单元格展示，HTML 可从着色单元格跳转到改动
 HTML 可叠加查看成对图片与解码像素差异，大图超过 800 万像素或单边 8192 像素时缩略采样
+[Agent 使用说明](docs/AGENT.md) 包含 Bash、PowerShell 调用示例、退出码和审阅流程
 Agent 读取 changes 中的 category、operation、beforeAnchor、afterAnchor、beforeText、afterText
 JSON 1.5 支持 split、merge 操作，beforeParts 和 afterParts 保留各段原文、位置和样式
 拆合段与移动并改写归入 structure，move 可同时改变文字，需检查 beforeText 和 afterText
@@ -61,3 +62,5 @@ licenses/ 第三方许可
 仅空白分片或改字造成的区间偏移不计为格式变化
 改写中的重复文字按附近上下文和出现次序定位格式移动，重复次数改变且上下文无法区分时可能漏报
 HTML 折叠重复的格式和布局变化，同一处的文字与格式、图片与尺寸记录合为一张卡，JSON 保留逐条记录
+发布 GitHub Release 时使用 v主版本.次版本.修订号 或 v主版本.次版本.修订号-beta.序号，工作流按标签构建、测试并上传两个平台的包
+本地 ./build.sh 优先读取 RELEASE_TAG、GitHub 标签和最近可达的版本标签，无标签时为 v0.0.0-dev

@@ -24,3 +24,4 @@
 .\docx-diff.exe 改稿.docx --references --si 补充材料.docx
 --references 单独核查书签与常见图表、公式引用，有疑点返回 1。文字引用按格式推断，未识别的题注请人工复核。
 筛选报告仍可能含整张表格、书签摘录和全稿引用信息，请勿直接公开。
+运行 --version 查看发行标签和 JSON 版本。Agent 调用示例见同目录 AGENT.md。

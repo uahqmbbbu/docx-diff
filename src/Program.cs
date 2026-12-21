@@ -18,7 +18,9 @@ const string usage = """
     --version 显示版本。筛选后按入选记录决定退出码。
     退出码 0 无差异，1 有差异，2 出错。
     """;
-if (args is ["--version"]) { Console.WriteLine($"docx-diff {DocRefractVersion.Current} · JSON {DiffReport.CurrentSchemaVersion}"); return 0; }
+var assembly = Assembly.GetExecutingAssembly();
+var version = "v" + assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+if (args is ["--version"]) { Console.WriteLine($"docx-diff {version} · JSON {DiffReport.CurrentSchemaVersion}"); return 0; }
 if (args is ["--help"] or ["-h"] or [])
 {
     Console.WriteLine(usage);
@@ -31,6 +33,7 @@ try
     if(args[1].StartsWith("--") && args.Contains("--references")) args=[args[0],..args];
     var options=new AgentOptions(args);
     var report=options.Select(new ComparisonService().Compare(args[0],args[1]));
+    report=report with { Engine=report.Engine with { ToolVersion=version } };
     string? output=options.Output;
     bool stdout=options.Stdout;
     var serializer=new JsonSerializerOptions
@@ -46,7 +49,6 @@ try
     if (!stdout || output != null)
     {
         var folder = Directory.CreateDirectory(output ?? "report").FullName;
-        var assembly = Assembly.GetExecutingAssembly();
         using var reader = new StreamReader(assembly.GetManifestResourceStream(
             assembly.GetManifestResourceNames().Single(n => n.EndsWith(".Report.html")))!);
         using var before = new Preview(args[0]);
