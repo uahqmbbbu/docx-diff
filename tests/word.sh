@@ -69,6 +69,7 @@ run(){
   jq -c '.changes[]|[.category,.operation,.beforeAnchor,.afterAnchor,.afterInfo.table,.citationChange]' "$tmp/result"
 }
 run old new
+grep -q "<mark><em><strong><sub>2</sub></strong></em></mark>" "$tmp/report/index.html"
 if [[ ${2:-} == --example ]]; then
   mkdir -p examples/word
   cp "$tmp/report/"* examples/word/
@@ -121,6 +122,7 @@ for name in short long plain; do
   (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
 done
 run short long
+grep -q "m<sup>2</sup>" "$tmp/report/index.html"
 jq -e '[.changes[].category]==["content"]' "$tmp/result" >/dev/null
 run short plain
 check '.category=="format"'
@@ -190,3 +192,25 @@ for name in relocated extraMove sameOffset; do
   run "$name" initial
   jq -e '[.changes[].category]==["content","format"]' "$tmp/result"
 done
+
+# EndNote stores auxiliary data alongside the citation. Only the latter has a record ID.
+for name in cited corrected broken; do
+  rec=123
+  if [[ $name == corrected ]]; then rec=456; fi
+  if [[ $name == broken ]]; then rec=''; fi
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w"><w:body><w:p>
+<w:r><w:fldChar w:fldCharType="begin"/></w:r>
+<w:r><w:instrText> ADDIN  EN.CITE &lt;EndNote&gt;&lt;Cite&gt;&lt;RecNum&gt;$rec&lt;/RecNum&gt;&lt;/Cite&gt;&lt;/EndNote&gt;</w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ADDIN EN.CITE.DATA </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>[3]</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>
+</w:p></w:body></w:document>
+XML
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+run cited corrected
+check '.citationChange=="reference" and (.afterInfo.citations|length)==1 and .afterInfo.citations[0].key=="RecNum=456"'
+jq -e 'all(.warnings[];contains("文献域")|not)' "$tmp/result"
+run cited broken
+check '.citationChange=="unknown"'
+jq -e 'any(.warnings[];contains("EndNote") and contains("body/p[0001]"))' "$tmp/result"

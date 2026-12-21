@@ -34,8 +34,8 @@ static partial class Review
             var old=Style(a,ref x,start);
             var next=Style(b,ref y,start);
             var part=E(text[start..points[i]]);
-            left.Append(old==next ? part : $"<mark>{part}</mark><span class='tag'>{E(old)}</span>");
-            right.Append(old==next ? part : $"<mark>{part}</mark><span class='tag'>{E(next)}</span>");
+            left.Append(old==next ? Styled(part,old) : $"<mark>{Styled(part,old)}</mark><span class='tag'>{E(old)}</span>");
+            right.Append(old==next ? Styled(part,next) : $"<mark>{Styled(part,next)}</mark><span class='tag'>{E(next)}</span>");
         }
         return (left.ToString(),right.ToString());
     }
@@ -132,7 +132,7 @@ static partial class Review
             if(anchor==null) continue;
             var info=original?c.BeforeInfo:c.AfterInfo;
             if(info?.Table!=null) continue;
-            var text=E(original?c.BeforeText:c.AfterText);
+            var text=new InlineText(original?c.BeforeText:c.AfterText,info).Rest();
             var image=preview.Image(original?c.BeforeImage:c.AfterImage,original?c.BeforeMediaHash:c.AfterMediaHash);
             var row=anchor.IndexOf("/r[",StringComparison.Ordinal);
             var place=row<0 ? anchor : anchor[(row+1)..].Replace("/p[0001]","");

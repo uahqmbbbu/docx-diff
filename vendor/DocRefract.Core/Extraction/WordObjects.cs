@@ -98,8 +98,6 @@ internal sealed partial class DocxDocumentExtractor
             else if (e.LocalName is "OLEObject" or "relIds" or "txbxContent")
                 state.Warnings.Add("含嵌入对象、SmartArt 或文本框，未完整比较内部内容和布局");
         }
-        if (info?.Citations.Any(c=>c.Key.StartsWith("unparsed:",StringComparison.Ordinal))==true)
-            state.Warnings.Add("部分文献域未解析，仅比较域代码摘要和显示值");
         return info;
     }
 

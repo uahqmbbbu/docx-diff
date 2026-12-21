@@ -53,11 +53,9 @@ static partial class Review
         foreach (var (group,twin) in visible)
         {
             var change=group[0];
-            // XML 1.0 disallows U+001E, so it cannot collide with a Word line break.
-            static string Content(DocumentNode[]? parts, string? text) => parts == null
-                ? text ?? "" : string.Join("\u001e", parts.Select(p => p.Text));
-            var (oldText, newText) = Highlight(Content(change.BeforeParts,change.BeforeText),
-                Content(change.AfterParts,change.AfterText));
+            var (oldText, newText) = HighlightRuns(
+                new(change.BeforeText,change.BeforeInfo,change.BeforeParts),
+                new(change.AfterText,change.AfterInfo,change.AfterParts));
             if (change.Category == ChangeCategory.Format && change.BeforeText == change.AfterText)
                 (oldText,newText) = FormatComparison(change);
             // Presentation-only cards repeat the paragraph as context, so the page may shorten it.
@@ -175,9 +173,68 @@ static partial class Review
     }
 
     // Align Latin words and individual CJK characters. Bound memory for long paragraphs.
-    static (string,string) Highlight(string a, string b)
+    static string Styled(string encoded,string style)
     {
-        if (a == b) return (E(a), E(b));
+        foreach(var label in style.Split(" · "))
+        {
+            var tag=label switch { "加粗"=>"strong", "斜体"=>"em", "上标"=>"sup", "下标"=>"sub", _=>null };
+            if(tag!=null) encoded=$"<{tag}>{encoded}</{tag}>";
+        }
+        return encoded;
+    }
+
+    // Consume normalized text in order. Diff boundaries can fall inside a Word run.
+    sealed class InlineText
+    {
+        public readonly string Text;
+        readonly List<FormatRange> ranges;
+        int pos,index;
+
+        public InlineText(string? text,WordInfo? info,DocumentNode[]? parts=null)
+        {
+            if(parts==null)
+            {
+                Text=text??"";
+                ranges=info?.Formatting??[];
+                return;
+            }
+            // XML 1.0 disallows U+001E, so it cannot collide with a Word line break.
+            Text=string.Join("\u001e",parts.Select(p=>p.Text));
+            ranges=[];
+            int offset=0;
+            foreach(var part in parts)
+            {
+                foreach(var r in part.Info?.Formatting??[]) ranges.Add(r with { Start=r.Start+offset });
+                offset+=part.Text.Length+1;
+            }
+        }
+
+        public string Take(int length)
+        {
+            int end=pos+length;
+            var html=new StringBuilder();
+            while(pos<end)
+            {
+                while(index<ranges.Count && ranges[index].Start+ranges[index].Length<=pos) index++;
+                var r=index<ranges.Count ? ranges[index] : null;
+                var styled=r!=null && r.Start<=pos;
+                int stop=Math.Min(end,styled ? r!.Start+r.Length : r?.Start??end);
+                var encoded=E(Text[pos..stop]);
+                html.Append(styled ? Styled(encoded,r!.Style) : encoded);
+                pos=stop;
+            }
+            return html.ToString();
+        }
+        public string Rest() => Take(Text.Length-pos);
+    }
+
+    static (string,string) Highlight(string a,string b) => HighlightRuns(new(a,null),new(b,null));
+
+    static (string,string) HighlightRuns(InlineText original, InlineText modified)
+    {
+        var a=original.Text;
+        var b=modified.Text;
+        if (a == b) return (original.Rest(), modified.Rest());
         static string[] Split(string s) => Regex.Matches(s, @"[a-zA-Z0-9_]+|\s+|[\uD800-\uDBFF][\uDC00-\uDFFF]|.")
             .Select(m => m.Value).ToArray();
         var x = Split(a);
@@ -185,21 +242,21 @@ static partial class Review
         int start = 0, endX = x.Length, endY = y.Length;
         while (start < Math.Min(endX,endY) && x[start] == y[start]) start++;
         while (endX > start && endY > start && x[endX-1] == y[endY-1]) { endX--; endY--; }
-        string Slice(string[] tokens, int from, int to) => E(string.Concat(tokens[from..to]));
-        static string Wrap(string tag, string html) => html=="" ? "" : $"<{tag}>{html}</{tag}>";
-        var prefix = Slice(x, 0, start);
-        var suffix = Slice(x, endX, x.Length);
+        int prefix=x.Take(start).Sum(t=>t.Length);
+        var left = new Marks("del",original,prefix);
+        var right = new Marks("ins",modified,prefix);
         int n = endX-start, m = endY-start;
         if ((long)(n+1)*(m+1) > 500000 || n*m == 0)
-            return (prefix+Wrap("del",Slice(x,start,endX))+suffix,
-                    prefix+Wrap("ins",Slice(y,start,endY))+suffix);
+        {
+            for(int i=start;i<endX;i++) left.Add(x[i],true);
+            for(int i=start;i<endY;i++) right.Add(y[i],true);
+            return (left.Finish(),right.Finish());
+        }
         var lengths = new int[n+1,m+1];
         for (int i=n-1; i>=0; --i)
             for (int j=m-1; j>=0; --j)
                 lengths[i,j] = x[start+i] == y[start+j] ? 1+lengths[i+1,j+1]
                     : Math.Max(lengths[i+1,j], lengths[i,j+1]);
-        var left = new Marks("del");
-        var right = new Marks("ins");
         int u=0, v=0;
         while (u<n || v<m)
         {
@@ -211,35 +268,37 @@ static partial class Review
             else if (v==m || (u<n && lengths[u+1,v]>=lengths[u,v+1])) left.Add(x[start+u++],true);
             else right.Add(y[start+v++],true);
         }
-        return (prefix+left+suffix, prefix+right+suffix);
+        return (left.Finish(),right.Finish());
     }
 
     // One mark per run of changed tokens. White space between two changed words joins the run,
     // so a rewritten phrase reads as one block.
-    sealed class Marks(string tag)
+    sealed class Marks(string tag,InlineText text,int prefix)
     {
-        private readonly StringBuilder html=new(), run=new(), gap=new();
+        readonly StringBuilder html=new();
+        int plain=prefix,run,gap;
         public void Add(string token, bool changed)
         {
             if (changed)
             {
-                run.Append(gap).Append(token);
-                gap.Clear();
+                if(plain>0) html.Append(text.Take(plain));
+                plain=0;
+                run+=gap+token.Length;
+                gap=0;
             }
-            else if (run.Length>0 && string.IsNullOrWhiteSpace(token)) gap.Append(token);
+            else if (run>0 && string.IsNullOrWhiteSpace(token)) gap+=token.Length;
             else
             {
                 Close();
-                html.Append(E(token));
+                plain+=token.Length;
             }
         }
-        private void Close()
+        void Close()
         {
-            if (run.Length>0) html.Append($"<{tag}>{E(run.ToString())}</{tag}>");
-            html.Append(E(gap.ToString()));
-            run.Clear();
-            gap.Clear();
+            if (run>0) html.Append($"<{tag}>{text.Take(run)}</{tag}>");
+            plain+=gap;
+            run=gap=0;
         }
-        public override string ToString() { Close(); return html.ToString(); }
+        public string Finish() { Close(); return html.Append(text.Rest()).ToString(); }
     }
 }

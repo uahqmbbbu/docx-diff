@@ -105,6 +105,16 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             ExtractNotes(main, styleMap, nodes, images);
             ExtractComments(main,body,styleMap,nodes,images);
 
+            foreach(var group in nodes.Items
+                .SelectMany(node=>(node.Info?.Citations??[])
+                    .Where(c=>c.Key.StartsWith("unparsed:",StringComparison.Ordinal))
+                    .Select(c=>(c.Source,node.Anchor)))
+                .GroupBy(c=>c.Source))
+            {
+                var locations=string.Join("、",group.Select(c=>c.Anchor).Distinct().Take(3));
+                warnings.Add($"{group.Key} 有 {group.Count()} 个文献域未解析，仅比较域代码摘要和显示值（位置示例 {locations}）");
+            }
+
             return new DocumentSnapshot
             {
                 Kind = DocumentKind.Docx,

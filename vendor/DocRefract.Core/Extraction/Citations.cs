@@ -46,9 +46,14 @@ internal sealed partial class DocxDocumentExtractor
     private static void AddField(WordInfo info,string instruction,string display)
     {
         var code=instruction.Trim();
+        var fields=code.Split((char[]?)null,3,StringSplitOptions.RemoveEmptyEntries);
+        if(fields.Length<2) return;
+        // EN.CITE.DATA is an auxiliary field, not a second citation.
+        var kind=fields[0].ToUpperInvariant();
+        var addin=kind=="ADDIN" ? fields[1].ToUpperInvariant() : "";
         string source;
         string? key=null;
-        if (code.StartsWith("ADDIN ZOTERO_ITEM",StringComparison.OrdinalIgnoreCase))
+        if (addin=="ZOTERO_ITEM")
         {
             source="Zotero";
             int index=code.IndexOf('{');
@@ -76,7 +81,7 @@ internal sealed partial class DocxDocumentExtractor
             }
             catch(JsonException) { }
         }
-        else if (code.StartsWith("ADDIN EN.CITE",StringComparison.OrdinalIgnoreCase))
+        else if (addin=="EN.CITE")
         {
             source="EndNote";
             var start=code.IndexOf('<');
@@ -84,25 +89,23 @@ internal sealed partial class DocxDocumentExtractor
             {
                 using var reader=XmlReader.Create(new StringReader(code[start..]),new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null});
                 var xml=XElement.Load(reader);
-                var ids=xml.Descendants().Where(e=>e.Name.LocalName=="Cite").Select(c=>
+                var cites=xml.DescendantsAndSelf().Where(e=>e.Name.LocalName=="Cite").ToArray();
+                if(cites.Length>0 && cites.All(c=>c.Elements().Any(x=>x.Name.LocalName=="RecNum" && !string.IsNullOrWhiteSpace(x.Value))))
+                    key=string.Join(" | ",cites.Select(c=>
                     string.Join(" ",c.Elements().Where(x=>x.Name.LocalName is "RecNum" or "Pages" or "Prefix" or "Suffix")
-                        .Select(x=>x.Name.LocalName+"="+x.Value))).ToArray();
-                if(ids.Length>0 && ids.All(x=>x.Contains("RecNum="))) key=string.Join(" | ",ids);
+                        .Select(x=>x.Name.LocalName+"="+x.Value))));
             }
             catch(XmlException) { }
         }
-        else if(code.StartsWith("CITATION ",StringComparison.OrdinalIgnoreCase))
+        else if(kind=="CITATION")
         {
             source="Word";
             key=code[9..].Trim();
         }
         else
         {
-            var fields=code.Split((char[]?)null,2,StringSplitOptions.RemoveEmptyEntries);
-            if(fields.Length!=2) return;
-            var kind=fields[0].ToUpperInvariant();
             if(kind is "REF" or "PAGEREF" or "NOTEREF" or "HYPERLINK" or "SEQ" or "STYLEREF" or "LISTNUM")
-                info.References.Add(new(kind,fields[1].Trim(),display));
+                info.References.Add(new(kind,code[fields[0].Length..].Trim(),display));
             return;
         }
         if(key==null) key="unparsed:"+HashText(code);
