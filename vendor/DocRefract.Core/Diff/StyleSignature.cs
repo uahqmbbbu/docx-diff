@@ -15,10 +15,26 @@ public static partial class StyleSignature
         return (parts[0], string.Join("\n", runs.Distinct().Order(StringComparer.Ordinal)));
     }
 
+    public static List<FormatRange> Comparable(WordInfo? info)
+    {
+        var ranges=info?.Formatting??[];
+        if(ranges.All(r=>r.Style==r.ComparisonStyle)) return ranges;
+        return ranges.Select(r=>r with { Style=r.ComparisonStyle }).ToList();
+    }
+
+    public static bool SameCitationFormatting(WordInfo? a,WordInfo? b) =>
+        a?.CitationRuns!=null && b?.CitationRuns!=null &&
+        !a.Citations.SequenceEqual(b.Citations) &&
+        a.Citations.All(c=>!c.Key.StartsWith("unparsed:",StringComparison.Ordinal)) &&
+        a.Citations.Select(c=>(c.Source,c.Key)).SequenceEqual(b.Citations.Select(c=>(c.Source,c.Key))) &&
+        a.CitationRuns.SequenceEqual(b.CitationRuns);
+
     public static bool HasFormatChange(DocumentNode before, DocumentNode after)
     {
-        var a = before.Info?.Formatting ?? [];
-        var b = after.Info?.Formatting ?? [];
+        if(SameCitationFormatting(before.Info,after.Info))
+            return Parts(before.Style).Paragraph!=Parts(after.Style).Paragraph;
+        var a = Comparable(before.Info);
+        var b = Comparable(after.Info);
         bool sameText = before.Text == after.Text;
         // Run lengths omit isolated whitespace runs. The normalized paragraph offsets
         // are reliable even when Word or Pandoc resegments an otherwise identical run.

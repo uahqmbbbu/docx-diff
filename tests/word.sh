@@ -274,3 +274,41 @@ check '.citationChange=="reference" and .beforeText==.afterText and (.afterInfo.
 run bad1 bad2
 check '.citationChange=="unknown" and .beforeInfo.citations[0].key!=.afterInfo.citations[0].key'
 jq -e 'any(.warnings[];contains("EndNote 有 1 个文献域未解析"))' "$tmp/result"
+
+# A field result is tracked by marker position, even next to identical ordinary digits.
+for name in citeOld citeNew citePlain citeBold citeMath citeLong; do
+  header='See 49 and '
+  number=53; second=54
+  middle='<w:r><w:t> in xtb 6.7.1</w:t></w:r>'
+  prop='<w:vertAlign w:val="superscript"/>'
+  mathprop=$prop
+  case "$name" in
+    citeOld)
+      number=49; second=50
+      middle='<w:r><w:t> in </w:t></w:r><w:r><w:t>xtb</w:t></w:r><w:r><w:t> 6.7.1</w:t></w:r>' ;;
+    citePlain) prop='' ;;
+    citeBold) prop="$prop<w:b/>" ;;
+    citeMath) mathprop='<w:vertAlign w:val="subscript"/>' ;;
+    citeLong) number=107; second=103 ;;
+  esac
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w"><w:body><w:p>
+<w:r><w:t>$header</w:t></w:r>
+<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ADDIN EN.CITE &lt;EndNote&gt;&lt;Cite&gt;&lt;RecNum&gt;42&lt;/RecNum&gt;&lt;/Cite&gt;&lt;/EndNote&gt;</w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr>$prop</w:rPr><w:t>$number</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>
+$middle
+<w:fldSimple w:instr="ADDIN EN.CITE &lt;EndNote&gt;&lt;Cite&gt;&lt;RecNum&gt;43&lt;/RecNum&gt;&lt;/Cite&gt;&lt;/EndNote&gt;"><w:r><w:rPr>$prop</w:rPr><w:t>${second:0:1}</w:t></w:r><w:r><w:rPr>$prop</w:rPr><w:t>${second:1}</w:t></w:r></w:fldSimple>
+<w:r><w:t> and x</w:t></w:r><w:r><w:rPr>$mathprop</w:rPr><w:t>49</w:t></w:r>
+</w:p></w:body></w:document>
+XML
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+for name in citeNew citeLong; do
+  run citeOld "$name"
+  jq -e '.summary.content==1 and .summary.format==0 and .changes[0].citationChange=="display"' "$tmp/result"
+  if grep -q '直接格式 · 上标' "$tmp/report/index.html"; then exit 1; fi
+done
+for name in citePlain citeBold citeMath; do
+  run citeOld "$name"
+  jq -e '.summary.content==1 and .summary.format==1' "$tmp/result"
+done

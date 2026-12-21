@@ -6,6 +6,20 @@ static partial class Review
     static string ResearchPanel(DiffReport report)
     {
         var html=new StringBuilder("<div class='audit'>");
+        if(report.StyleOrigins is {Count:>0} origins)
+        {
+            html.Append($"<details><summary>样式来源变化 · {origins.Count} 项</summary><p>以下属性的生效值相同，不计入格式变化。</p>");
+            foreach(var group in origins.GroupBy(o=>(o.Property,o.Effective,Details:System.Text.Json.JsonSerializer.Serialize(o.Changes))))
+            {
+                html.Append($"<div class='finding'><strong>{E(group.Key.Property)}　{E(group.Key.Effective)} → {E(group.Key.Effective)} · {group.Count()} 处</strong>");
+                foreach(var d in group.First().Changes) html.Append($"<div>{StyleSummary(d)}</div>");
+                html.Append("<details><summary>查看位置</summary><p>");
+                html.AppendJoin("、",group.Select(o=>E(o.BeforeAnchor==o.AfterAnchor ? Location(o.BeforeAnchor)
+                    : Location(o.BeforeAnchor)+" → "+Location(o.AfterAnchor))));
+                html.Append("</p></details></div>");
+            }
+            html.Append("</details>");
+        }
         var issues=report.ReferenceIssues;
         html.Append($"<details><summary>引用核查 · {issues.Count} 处疑点</summary><p>核对改稿书签、内部链接和可识别的图表与公式编号。题注按文字推断，请人工确认。")
             .Append(report.SupplementName==null ? "未联查其他文件。" : $"联查 SI · {E(report.SupplementName)}")

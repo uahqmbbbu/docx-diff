@@ -29,7 +29,12 @@ JSON 1.5 支持 split、merge 操作，beforeParts 和 afterParts 保留各段�
 普通正文相邻 2–6 段支持拆合段识别，confidence 为去除段落边界后的文字相似度，非统计概率
 退出码 0 未发现差异，1 发现差异，2 出错
 beforeInfo 和 afterInfo 提供 formatting、equations、citations、revisions、comment 和 table
+styleChanges 记录直接段落格式和继承样式变化的来源、属性、原值和新值
+styleOrigins 保留生效值相同的样式来源变化，不计入 summary，HTML 顶部按属性和来源合并显示
+行距、段前、段后和对齐按文档默认值、段落样式继承链和直接格式依次解析，表格、编号段落或无法确定时保留常规格式记录
+常见中英文字体别名按同一字体比较，formatting 和 styleDescription 保留原始名称
 formatting 的 start、length 按归一化段落内的 UTF-16 代码单元计，起点为 0
+已解析的引用标识和顺序一致时，按域显示范围核对格式，自动重新编号仍保留内容记录
 citationChange 区分 reference（标识或定位变化）、display（仅显示变化）、unknown（未解析）
 references 记录 REF、PAGEREF、NOTEREF、STYLEREF、SEQ、LISTNUM 和超链接的目标或域参数及显示值，不访问外部链接
 numbering 保存列表规则，numberLabel 按文档顺序推算多级序号，支持起始值覆盖和层级重启
@@ -50,10 +55,11 @@ dist/ 本地构建的 Windows 和 Linux 发行包
 vendor/DocRefract.Core 基于 https://github.com/jinyounghub/docrefract/tree/v0.2.4 的 DOCX 比较核心
 licenses/ 第三方许可
 ./build.sh 用项目 .tools/sdk 或 PATH 内的 .NET 10 SDK 构建，打包需要 zip 和 tar
-./test.sh 运行 tests/ 下的六组合成测试，依赖 jq、zip 和 unzip
+./test.sh 运行 tests/ 下的七组合成测试，依赖 jq、zip 和 unzip
 ./test.sh basic 验证 Linux 发行版和命令行退出码
 ./test.sh complex 验证拆段、合段、移动改写和易误配用例，依赖 zip 和 jq
 ./test.sh word 验证格式、公式、引用域、图片、表格和协作记录，依赖 unzip、zip 和 jq
+./test.sh styles 验证中英文字体别名、样式继承和重复格式汇总
 ./test.sh objects 验证引用、链接、编号、图表、合并单元格、输出格式和筛选，依赖 unzip、zip 和 jq
 ./test.sh numbering 验证多级列表、样式继承、重启和 SEQ 题注，依赖 unzip、zip 和 jq
 ./test.sh research 验证数值、书签、整表对照和正文与 SI 的引用核查，依赖 unzip、zip 和 jq

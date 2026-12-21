@@ -19,6 +19,8 @@ public sealed record DiffReport
     public string? Filter { get; init; }
 
     public IReadOnlyList<ChangeRecord> Changes { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Diff.StyleOrigin>? StyleOrigins { get; init; }
     public string? SupplementName { get; init; }
     public ReferenceCoverage? Coverage { get; init; }
     public IReadOnlyList<ReferenceIssue> ReferenceIssues { get; init; } = [];

@@ -23,6 +23,9 @@ public sealed record ChangeRecord
 
     public string? AfterText { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Diff.StyleChange[]? StyleChanges { get; init; }
+
     public string? BeforeStyle { get; init; }
 
     public string? AfterStyle { get; init; }

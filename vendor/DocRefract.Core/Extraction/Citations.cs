@@ -15,25 +15,36 @@ internal sealed partial class DocxDocumentExtractor
         public readonly StringBuilder Display = new();
         public string? Data;
         public string? AuxiliaryData;
-        public bool Result;
+        public int Start=-1;
+        public bool Result => Start>=0;
     }
 
-    private static void ReadFields(Paragraph p,WordInfo info)
+    private static void ReadFields(Paragraph p,WordInfo info,IReadOnlyDictionary<string,string> styleMap)
     {
         var stack = new Stack<Field>();
+        var visible=new StringBuilder();
+        var spans=new List<(int Start,int End)>();
+        var runs=new List<(int End,string Style)>();
+        Run? last=null;
+        void Finish(string code,string display,int start,Field? field=null,Field? outer=null)
+        {
+            int count=info.Citations.Count;
+            AddField(info,code,display,field?.Data,field?.AuxiliaryData,outer);
+            if(info.Citations.Count>count) spans.Add((start,start+display.Length));
+        }
         foreach(var e in EnumerateDescendantsBounded(p))
         {
             if (HasDeletedRunAncestor(e)) continue;
-            if (e is SimpleField simple) AddField(info,Attr(simple,"instr"),ElementText(simple));
+            if (e is SimpleField simple) Finish(Attr(simple,"instr"),ElementText(simple),visible.Length);
             if (e is FieldChar marker)
             {
                 switch (Attr(e,"fldCharType"))
                 {
                     case "begin": stack.Push(new() { Data=marker.FieldData?.InnerText }); break;
-                    case "separate" when stack.Count>0: stack.Peek().Result=true; break;
+                    case "separate" when stack.Count>0: stack.Peek().Start=visible.Length; break;
                     case "end" when stack.TryPop(out var done):
                         stack.TryPeek(out var outer);
-                        AddField(info,done.Code.ToString(),done.Display.ToString(),done.Data,done.AuxiliaryData,outer);
+                        Finish(done.Code.ToString(),done.Display.ToString(),done.Start,done,outer);
                         if (outer?.Result==true) outer.Display.Append(done.Display);
                         break;
                 }
@@ -43,7 +54,46 @@ internal sealed partial class DocxDocumentExtractor
                 if (e is FieldCode && !current.Result) current.Code.Append(e.InnerText);
                 if (e is Text && current.Result) current.Display.Append(e.InnerText);
             }
+            var piece=VisiblePiece(e);
+            if(piece.Length==0) continue;
+            var run=e.Ancestors<Run>().FirstOrDefault();
+            var style=run==null ? "math" : run==last ? runs[^1].Style : RunStyleSignature(run,styleMap);
+            last=run;
+            visible.Append(piece);
+            // Merge before normalizing whitespace. Word may split plain text around a field.
+            if(runs.Count>0 && runs[^1].Style==style) runs[^1]=(visible.Length,style);
+            else runs.Add((visible.Length,style));
         }
+        if(spans.Count==0) return;
+        // Only replace complete, uniformly formatted field results. Never search for
+        // the displayed number: the same digits can occur in equations or prose.
+        var raw=visible.ToString();
+        var masked=new List<(string Style,string Text)>();
+        int pos=0,index=0;
+        foreach(var (end,style) in runs)
+        {
+            var text=new StringBuilder();
+            while(index<spans.Count && spans[index].Start<end)
+            {
+                var (start,stop)=spans[index];
+                if(start<pos || stop>end || stop==start ||
+                   !raw.AsSpan(start,stop-start).SequenceEqual(info.Citations[index].Display)) return;
+                text.Append(raw,pos,start-pos).Append('\u001f');
+                pos=stop;
+                index++;
+            }
+            text.Append(raw,pos,end-pos);
+            pos=end;
+            var normalized=ExtractionUtilities.NormalizeText(text.ToString(),true);
+            if(normalized.Length>0) masked.Add((style,normalized));
+        }
+        if(index!=spans.Count) return;
+        // Plain wording can shift the field. Keep all positions when any other
+        // styled text is present (in particular, ordinary exponents and indices).
+        var plain=RunStyleSignature(new Run(),styleMap);
+        if(masked.All(r=>r.Style==plain || r.Text.All(c=>c=='\u001f')))
+            masked=masked.Where(r=>r.Style!=plain || r.Text.Contains('\u001f')).ToList();
+        info.CitationRuns=masked;
     }
 
     private static string? EndNoteKey(string xml)

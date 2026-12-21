@@ -13,6 +13,9 @@ internal sealed partial class DocxDocumentExtractor
             var val=Attr(e,"val");
             var area=Attr(e.Ancestors<TableStyleProperties>().FirstOrDefault(),"type");
             void Set(int order,string name,string text) => fields[area+"/"+name]=(order,text);
+            if(e is RunFonts)
+                foreach(var (name,label) in new[]{("eastAsia","中文字体"),("ascii","西文字体"),("hAnsi","高位西文字体"),("cs","复杂文字字体")})
+                    if(Attr(e,name) is {Length:>0} family) Set(7,name,label+" "+family);
             if(e.LocalName=="spacing")
             {
                 foreach(var (order,key,label) in new[]{(0,"before","段前"),(1,"after","段后"),(2,"line","行距")})

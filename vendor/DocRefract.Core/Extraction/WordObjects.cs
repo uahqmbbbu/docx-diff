@@ -36,7 +36,10 @@ internal sealed partial class DocxDocumentExtractor
                     if (e.LocalName=="abstractNum") definitions[Attr(e,"abstractNumId")]=e;
                 }
             if (main.StyleDefinitionsPart?.Styles is {} root)
+            {
+                if(root.GetFirstChild<W.DocDefaults>() is {} defaults) properties[""]=ReadProperties(defaults);
                 foreach (var style in root.Elements<W.Style>()) styles[Attr(style,"styleId")]=style;
+            }
         }
 
         public int? Heading(W.Paragraph p)
@@ -58,6 +61,14 @@ internal sealed partial class DocxDocumentExtractor
     private static WordInfo? ReadObjects(OpenXmlPart owner,ImageExtractionState state,W.Paragraph p,WordInfo? info)
     {
         var index=state.Objects;
+        if(info==null && index.HasDefaults) info=new();
+        if(info!=null)
+        {
+            index.AttachStyles(info,p.ParagraphProperties?.ParagraphStyleId?.Val?.Value);
+            info.EffectiveParagraph=index.ResolveParagraph(p,info);
+            foreach(var run in p.Descendants<W.RunStyle>().Where(r=>r.Parent is W.RunProperties && !HasDeletedRunAncestor(r)))
+                index.AttachStyles(info,Attr(run,"val"));
+        }
         var numbering=index.Numbering(owner,p,state.Warnings);
         if (numbering.Rule!=null)
         {

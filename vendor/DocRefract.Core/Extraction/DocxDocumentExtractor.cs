@@ -258,11 +258,13 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
     {
         EnsureTraversalDepth(depth);
         var tableStyle = table.TableProperties?.TableStyle?.Val?.Value ?? "";
+        var tableInfo=new WordInfo { Table="table", StyleDescription=styleMap.GetValueOrDefault("\u001edesc:"+tableStyle) };
+        images.Objects.AttachStyles(tableInfo,tableStyle);
         nodes.Add(new DocumentNode
         {
             Anchor = anchor,
             Kind = NodeKind.Section,
-            Info = new WordInfo { Table="table", StyleDescription=styleMap.GetValueOrDefault("\u001edesc:"+tableStyle) },
+            Info = tableInfo,
             Style = CanonicalRenderingSignature(table.TableProperties, table.TableGrid)+styleMap.GetValueOrDefault(tableStyle),
         });
 
@@ -596,41 +598,26 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             Kind = kind,
             Text = ExtractionUtilities.NormalizeText(ElementText(paragraph), preserveExplicitControls: true),
             HeadingLevel = state.Objects.Heading(paragraph),
-            Info = ReadObjects(owner,state,paragraph,ReadMarkup(paragraph,styleMap.GetValueOrDefault("\u001edesc:" + paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value))) ?? (kind==NodeKind.Comment ? new WordInfo() : null),
+            Info = ReadObjects(owner,state,paragraph,ReadMarkup(paragraph,styleMap,styleMap.GetValueOrDefault("\u001edesc:" + paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value))) ?? (kind==NodeKind.Comment ? new WordInfo() : null),
             Style = ParagraphStyleSignature(paragraph, styleMap),
             Layout = ParagraphLayoutSignature(paragraph),
         };
     }
 
-    private static string ElementText(OpenXmlElement container)
+    private static string VisiblePiece(OpenXmlElement element) => element switch
     {
-        var pieces = new List<string>();
-        foreach (var element in EnumerateDescendantsBounded(container))
-        {
-            if (HasDeletedRunAncestor(element)) continue;
-            switch (element)
-            {
-                case W.Text text:
-                    pieces.Add(text.Text);
-                    break;
-                case DocumentFormat.OpenXml.Math.Text math:
-                    pieces.Add(math.Text);
-                    break;
-                case W.TabChar:
-                    pieces.Add("\t");
-                    break;
-                case W.Break lineBreak when BreakType(lineBreak) == "line":
-                case W.CarriageReturn:
-                    pieces.Add("\n");
-                    break;
-                case W.NoBreakHyphen:
-                    pieces.Add("\u2011");
-                    break;
-            }
-        }
+        W.Text text => text.Text,
+        DocumentFormat.OpenXml.Math.Text math => math.Text,
+        W.TabChar => "\t",
+        W.Break lineBreak when BreakType(lineBreak)=="line" => "\n",
+        W.CarriageReturn => "\n",
+        W.NoBreakHyphen => "\u2011",
+        _ => ""
+    };
 
-        return string.Concat(pieces);
-    }
+    private static string ElementText(OpenXmlElement container) =>
+        string.Concat(EnumerateDescendantsBounded(container)
+            .Where(e=>!HasDeletedRunAncestor(e)).Select(VisiblePiece));
 
     private static string ParagraphLayoutSignature(W.Paragraph paragraph)
     {
@@ -753,6 +740,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             $"before={properties?.SpacingBetweenLines?.Before?.Value}",
             $"after={properties?.SpacingBetweenLines?.After?.Value}",
             $"line={properties?.SpacingBetweenLines?.Line?.Value}",
+            $"rule={Attr(properties?.SpacingBetweenLines,"lineRule")}",
             $"left={properties?.Indentation?.Left?.Value}",
             $"right={properties?.Indentation?.Right?.Value}",
             $"first={properties?.Indentation?.FirstLine?.Value}",
@@ -803,8 +791,10 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         {
             $"style={styleId}",
             $"resolved={resolvedStyle ?? string.Empty}",
-            $"font={properties?.RunFonts?.Ascii?.Value}",
-            $"eastAsia={properties?.RunFonts?.EastAsia?.Value}",
+            $"font={FontNames.Key(properties?.RunFonts?.Ascii?.Value)}",
+            $"eastAsia={FontNames.Key(properties?.RunFonts?.EastAsia?.Value)}",
+            $"hAnsi={FontNames.Key(Attr(properties?.RunFonts,"hAnsi"))}",
+            $"cs={FontNames.Key(Attr(properties?.RunFonts,"cs"))}",
             $"size={properties?.FontSize?.Val?.Value}",
             $"bold={On(properties?.Bold)}",
             $"italic={On(properties?.Italic)}",
@@ -875,7 +865,8 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             {
                 AppendToken(builder, attribute.NamespaceUri);
                 AppendToken(builder, attribute.LocalName);
-                AppendToken(builder, attribute.Value);
+                AppendToken(builder, element is W.RunFonts && FontNames.IsFamily(attribute.LocalName)
+                    ? FontNames.Key(attribute.Value) : attribute.Value);
             }
 
             if (element.ChildElements.Count == 0 && !string.IsNullOrEmpty(element.InnerText))

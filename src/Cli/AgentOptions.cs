@@ -60,6 +60,8 @@ internal sealed class AgentOptions
     public DiffReport Select(ComparisonResult result)
     {
         var report=result.Report;
+        var origins=Numbers || Bookmarks || References || ignored.Contains(ChangeCategory.Format) ||
+            (only.Count>0 && !only.Contains(ChangeCategory.Format)) ? null : report.StyleOrigins;
         var changes=report.Changes.Where(c=>(only.Count==0 || only.Contains(c.Category)) && !ignored.Contains(c.Category));
         if (context>0 || section!=null)
         {
@@ -68,6 +70,11 @@ internal sealed class AgentOptions
             bool Match(string[] headings) => section==null || headings.Any(h=>h.Contains(section,StringComparison.OrdinalIgnoreCase));
             if(!oldIndex.Headings.Any(Match) && !newIndex.Headings.Any(Match) && section!=null)
                 throw new ArgumentException("找不到大纲标题 "+section);
+            if(section!=null && origins!=null)
+            {
+                origins=origins.Where(o=>Match(oldIndex.Get(o.BeforeAnchor,null,0)?.Headings??[]) ||
+                    Match(newIndex.Get(o.AfterAnchor,null,0)?.Headings??[])).ToArray();
+            }
             changes=changes.Select(c=>c with {
                 BeforeContext=oldIndex.Get(c.BeforeAnchor,c.BeforeParts,context),
                 AfterContext=newIndex.Get(c.AfterAnchor,c.AfterParts,context)
@@ -85,7 +92,7 @@ internal sealed class AgentOptions
         if(Bookmarks) filters.Add("书签");
         var supplement=Supplement==null?null:new ComparisonService().Inspect(Supplement);
         var issues=Manuscript.CheckReferences(result.After,supplement,out var coverage);
-        return report with { Changes=selected, Summary=DiffSummary.From(selected),
+        return report with { StyleOrigins=origins is {Count:>0} ? origins : null, Changes=selected, Summary=DiffSummary.From(selected),
             ReferenceIssues=issues,
             Coverage=coverage,
             Warnings=supplement==null ? report.Warnings : report.Warnings

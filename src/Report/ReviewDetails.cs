@@ -23,10 +23,10 @@ static partial class Review
         var left = new StringBuilder();
         var right = new StringBuilder();
         int x=0,y=0;
-        static string Style(List<FormatRange> list,ref int i,int at)
+        static FormatRange? Style(List<FormatRange> list,ref int i,int at)
         {
             while (i<list.Count && list[i].Start+list[i].Length<=at) i++;
-            return i<list.Count && list[i].Start<=at ? list[i].Style : "默认";
+            return i<list.Count && list[i].Start<=at ? list[i] : null;
         }
         for (int i=1;i<points.Length;i++)
         {
@@ -34,8 +34,11 @@ static partial class Review
             var old=Style(a,ref x,start);
             var next=Style(b,ref y,start);
             var part=E(text[start..points[i]]);
-            left.Append(old==next ? Styled(part,old) : $"<mark>{Styled(part,old)}</mark><span class='tag'>{E(old)}</span>");
-            right.Append(old==next ? Styled(part,next) : $"<mark>{Styled(part,next)}</mark><span class='tag'>{E(next)}</span>");
+            bool same=old?.ComparisonStyle==next?.ComparisonStyle;
+            string Render(string style) => same ? Styled(part,style)
+                : $"<mark>{Styled(part,style)}</mark><span class='tag'>直接格式 · {E(style)}</span>";
+            left.Append(Render(old?.Style??"默认"));
+            right.Append(Render(next?.Style??"默认"));
         }
         return (left.ToString(),right.ToString());
     }
@@ -45,12 +48,12 @@ static partial class Review
         if (info==null) return "";
         var notes=new StringBuilder();
         void Note(string value) => notes.Append("<span class='note'>").Append(E(value)).Append("</span>");
-        if (mixed)
+        if (mixed && !DocRefract.Core.Diff.StyleSignature.SameCitationFormatting(info,other))
         {
             // List only fragments the other side lacks, one note per style.
-            var rest=(other?.Formatting??[]).Select(f=>(f.Text,f.Style)).ToList();
-            foreach(var style in info.Formatting.Where(f=>!rest.Remove((f.Text,f.Style))).GroupBy(f=>f.Style))
-                Note(style.Key+string.Concat(style.Select(f=>$"「{f.Text}」")));
+            var rest=(other?.Formatting??[]).Select(f=>(f.Text,f.ComparisonStyle)).ToList();
+            foreach(var style in info.Formatting.Where(f=>!rest.Remove((f.Text,f.ComparisonStyle))).GroupBy(f=>f.Style))
+                Note("直接格式 · "+style.Key+string.Concat(style.Select(f=>$"「{f.Text}」")));
         }
         for(int i=0;i<info.Equations.Count;i++)
         {

@@ -1,6 +1,10 @@
 namespace DocRefract.Core.Model;
 
-public sealed record FormatRange(int Start, int Length, string Text, string Style);
+public sealed record FormatRange(int Start, int Length, string Text, string Style)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ComparisonStyle { get; init; } = Style;
+}
 public sealed record Citation(string Source, string Key, string Display)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -12,6 +16,9 @@ public sealed record CommentInfo(string Id, string Author, string Date, string Q
 
 public sealed record WordInfo
 {
+    internal Dictionary<string,string>? EffectiveParagraph { get; set; }
+    internal List<(string Style,string Text)>? CitationRuns { get; set; }
+    internal Dictionary<string,Dictionary<string,string>> Sources { get; } = new();
     public List<FormatRange> Formatting { get; } = [];
     public List<string> Equations { get; } = [];
     public List<Citation> Citations { get; } = [];

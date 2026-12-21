@@ -27,7 +27,7 @@ static partial class Review
                 || c.BeforeText!=c.AfterText || c.BeforeMediaHash!=null || c.AfterMediaHash!=null
                 || c.BeforeInfo?.Table!=null || c.AfterInfo?.Table!=null || Topics(c).Any(t=>t!="表格")
                 || (c.Category==ChangeCategory.Format &&
-                    !(c.BeforeInfo?.Formatting??[]).SequenceEqual(c.AfterInfo?.Formatting??[])))
+                    !StyleSignature.Comparable(c.BeforeInfo).SequenceEqual(StyleSignature.Comparable(c.AfterInfo))))
             {
                 ordered.Add([c]);
                 continue;
@@ -37,6 +37,8 @@ static partial class Review
             bool paragraph=c.Category==ChangeCategory.Format && from.Runs==to.Runs && from.Paragraph!=to.Paragraph;
             var key=(c.Category,paragraph ? from.Paragraph : c.BeforeStyle,paragraph ? to.Paragraph : c.AfterStyle,
                 c.BeforeAnchor?.Contains("/t[")==true);
+            if(paragraph && c.StyleChanges is {Length:>0} delta && delta.All(d=>d.Source.StartsWith("继承")))
+                key=(c.Category,"inherited",System.Text.Json.JsonSerializer.Serialize(delta),key.Item4);
             if(!buckets.TryGetValue(key,out var group))
             {
                 group=[];
@@ -47,7 +49,7 @@ static partial class Review
         }
         foreach(var g in ordered)
         {
-            if(g.Count==2) { yield return ([g[0]],null); yield return ([g[1]],null); }
+            if(g.Count==2 && g[0].StyleChanges==null) { yield return ([g[0]],null); yield return ([g[1]],null); }
             else yield return (g,twins.GetValueOrDefault(g[0]));
         }
     }
@@ -67,14 +69,6 @@ static partial class Review
         && text.BeforeText==format.BeforeText && text.AfterText==format.AfterText
         && text.BeforeStyle==format.BeforeStyle && text.AfterStyle==format.AfterStyle;
 
-    // The engine saw another style definition, but every property it can name is equal.
-    static bool HiddenStyleChange(ChangeRecord c) =>
-        c.Category==ChangeCategory.Format && c.CellChanges==null
-        && c.BeforeInfo?.StyleDescription==c.AfterInfo?.StyleDescription
-        && (c.BeforeInfo?.Formatting??[]).Select(f=>(f.Text,f.Style)).SequenceEqual(
-            (c.AfterInfo?.Formatting??[]).Select(f=>(f.Text,f.Style)))
-        && StyleSignature.Parts(c.BeforeStyle)!=StyleSignature.Parts(c.AfterStyle);
-
     static string Targets(List<ChangeRecord> group)
     {
         if(group.Count<2) return "";
@@ -93,10 +87,26 @@ static partial class Review
         var style=original?c.BeforeStyle:c.AfterStyle;
         if (c.Category==ChangeCategory.Layout && style?.StartsWith("keepNext=")==true)
             return StyleItems(PageRules(style),PageRules(original?c.AfterStyle:c.BeforeStyle));
-        var info=original?c.BeforeInfo:c.AfterInfo;
-        var other=original?c.AfterInfo:c.BeforeInfo;
-        if(info?.StyleDescription==null || info.StyleDescription==other?.StyleDescription) return "";
-        return StyleItems(info.StyleDescription,other?.StyleDescription);
+        return "";
+    }
+
+    static string StyleSummary(DocRefract.Core.Diff.StyleChange d) =>
+        $"{E(d.Source)} · {E(d.Property)}　{E(d.Before??"未设置")} → {E(d.After??"未设置")}";
+
+    static string StyleDetails(ChangeRecord c,Dictionary<DocRefract.Core.Diff.StyleChange,int> counts)
+    {
+        if(c.StyleChanges==null) return "";
+        var html=new StringBuilder();
+        var repeated=new List<string>();
+        foreach(var d in c.StyleChanges)
+        {
+            var line=$"<div class='note style'>{StyleSummary(d)}</div>";
+            if(counts.GetValueOrDefault(d)>1 && c.BeforeText!=c.AfterText) repeated.Add(line);
+            else html.Append(line);
+        }
+        if(repeated.Count>0)
+            html.Append("<details><summary>多处共有的格式变化</summary>").AppendJoin("",repeated).Append("</details>");
+        return html.ToString();
     }
 
     static string PageRules(string? style) => (style??"").Replace("keepNext=","与下段同页 ")

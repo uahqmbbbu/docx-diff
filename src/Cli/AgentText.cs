@@ -68,9 +68,11 @@ internal static class AgentText
         if((old?c.BeforeMediaHash:c.AfterMediaHash) is {} media) yield return "media "+media;
         if(c.Category is ChangeCategory.Format or ChangeCategory.Layout)
         {
-            if(info?.StyleDescription!=null) yield return info.StyleDescription;
+            foreach(var d in c.StyleChanges??[])
+                yield return $"{d.Source} · {d.Property} {(old?d.Before:d.After)??"未设置"}";
+            if(c.StyleChanges==null && info?.StyleDescription!=null) yield return info.StyleDescription;
             if(info?.CellMerge!=other?.CellMerge) yield return info?.CellMerge??"未合并";
-            else if ((info?.Formatting??[]).SequenceEqual(other?.Formatting??[]) && info?.StyleDescription==other?.StyleDescription)
+            else if (c.StyleChanges==null && (info?.Formatting??[]).SequenceEqual(other?.Formatting??[]) && info?.StyleDescription==other?.StyleDescription)
                 yield return (old?c.BeforeStyle:c.AfterStyle)??"";
         }
         foreach(var note in Notes(info,other,c.Category==ChangeCategory.Format)) yield return note;
@@ -82,7 +84,7 @@ internal static class AgentText
     private static IEnumerable<string> Notes(WordInfo? info,WordInfo? other,bool format)
     {
         if(info==null) yield break;
-        if(format) foreach(var f in info.Formatting) yield return $"@{f.Start} {f.Style} {f.Text}";
+        if(format) foreach(var f in info.Formatting) yield return $"直接格式 @{f.Start} {f.Style} {f.Text}";
         if(info.NumberLabel!=other?.NumberLabel && info.NumberLabel!=null) yield return "推算序号 "+info.NumberLabel;
         if(info.Numbering!=other?.Numbering && info.Numbering!=null) yield return "编号 "+info.Numbering;
         if(!info.References.SequenceEqual(other?.References??[]) || !info.Citations.SequenceEqual(other?.Citations??[]))

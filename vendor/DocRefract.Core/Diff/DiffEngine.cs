@@ -18,7 +18,8 @@ internal sealed partial class DiffEngine
         var alignment = Align(before.Nodes, after.Nodes);
         var moves = FindMoves(alignment);
         var groups = GroupParagraphs(alignment, moves);
-        var changes = BuildChanges(alignment, moves, groups);
+        var origins=new List<StyleOrigin>();
+        var changes = BuildChanges(alignment, moves, groups, origins);
         LabelColumns(changes,before,false);
         LabelColumns(changes,after,true);
         changes = GroupTableEdits(changes);
@@ -52,6 +53,7 @@ internal sealed partial class DiffEngine
                 Sha256 = after.SourceHash,
             },
             Changes = changes,
+            StyleOrigins = origins.Count==0 ? null : origins,
             MatchedTables = alignment.Where(x=>x.Before?.Info?.Table=="table" && x.After?.Info?.Table=="table")
                 .ToDictionary(x=>x.Before!.Anchor,x=>x.After!.Anchor),
             Summary = DiffSummary.From(changes),
@@ -361,7 +363,7 @@ internal sealed partial class DiffEngine
     private static List<ChangeRecord> BuildChanges(
         IReadOnlyList<Alignment> alignment,
         IReadOnlyDictionary<int, int> moves,
-        Dictionary<int, ChangeRecord?> groups)
+        Dictionary<int, ChangeRecord?> groups, List<StyleOrigin> origins)
     {
         var changes = new List<ChangeRecord>();
         var movedInsertions = moves.Values.ToHashSet();
@@ -447,11 +449,11 @@ internal sealed partial class DiffEngine
 
             if (styleChanged)
             {
-                changes.Add(CreateChange(
-                    before.Kind == NodeKind.Section ? ChangeCategory.Layout : ChangeCategory.Format,
-                    ChangeOperation.Replace,
-                    before,
-                    after));
+                var change=CreateChange(before.Kind == NodeKind.Section ? ChangeCategory.Layout : ChangeCategory.Format,
+                    ChangeOperation.Replace,before,after);
+                var effective=StyleSignature.SeparateOrigins(before,after,change,origins);
+                if(effective!=null) changes.Add(effective);
+                else styleChanged=false;
             }
 
             if (layoutChanged)
@@ -515,6 +517,8 @@ internal sealed partial class DiffEngine
             AfterAnchor = after?.Anchor,
             BeforeText = before?.Text,
             AfterText = after?.Text,
+            StyleChanges = category is ChangeCategory.Format or ChangeCategory.Layout && before!=null && after!=null
+                ? StyleSignature.Describe(before,after) : null,
             BeforeStyle = before?.Style,
             AfterStyle = after?.Style,
             BeforeInfo = before?.Info, AfterInfo = after?.Info,

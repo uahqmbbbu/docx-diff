@@ -43,6 +43,9 @@ input[type=search]::placeholder{color:var(--muted);opacity:1}
 #total{min-width:74px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .step button{height:38px;padding:0 15px;border-radius:9px;white-space:nowrap}
 .step .prev{color:var(--muted);padding:0 10px;display:grid;place-items:center}.step svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7}.step .prev:hover{color:var(--text)}
+#toggle-read{min-width:76px;padding:0 10px;border:1px solid var(--tint2)}
+#toggle-read[aria-pressed=true]{background:var(--ins);color:var(--ins-text)}
+#toggle-read:disabled{opacity:.45;cursor:default}
 .step .next{background:var(--solid);color:var(--on-solid)}.step .next:hover{opacity:.86}
 .check,.seen{display:inline-flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer;white-space:nowrap}
 .check:hover,.seen:hover{color:var(--text)}
@@ -116,6 +119,8 @@ mark{background:var(--mark);color:var(--mark-text);border-radius:4px;padding:2px
 section img{display:block;max-width:100%;max-height:440px;margin-top:10px;background:#fff;border-radius:12px;cursor:zoom-in}
 .more{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:14px;font-size:13.5px;color:var(--muted)}
 .more:empty{display:none}
+.more>.style{flex-basis:100%;margin:0;color:var(--text)}
+.shared{margin-top:12px;font-size:14px}
 details[open]{flex-basis:100%}
 summary{display:inline-block;cursor:pointer;text-decoration:underline;text-decoration-color:var(--tint2);text-underline-offset:4px;list-style:none}
 summary::-webkit-details-marker{display:none}
@@ -152,14 +157,16 @@ aside{display:none}
 .toc aside{display:flex;position:fixed;z-index:4;left:0;top:0;height:100vh;width:min(330px,86vw);margin:0;padding:24px 14px;background:var(--bg);box-shadow:0 0 80px #14141340}
 }
 @media(max-width:680px){
-nav{position:static}:root{--bar:0px}.wide{padding-left:20px;padding-right:20px}.hero{padding-top:36px;padding-bottom:20px}
+nav .wide{gap:6px;padding-block:6px}.chips{flex:1;flex-wrap:nowrap;overflow-x:auto}
+.chips button{flex:none}.tools{gap:6px}.step{gap:2px}.step .next{padding:0 10px}
+.wide{padding-left:20px;padding-right:20px}.hero{padding-top:36px;padding-bottom:20px}
 .tools{margin:0;width:100%;justify-content:space-between}
 .ids{display:none}.seen{margin-left:auto}article.now header:before{left:-12px}
 .pair,.cols{gap:20px}.unified section,.unified [data-op=Insert] .new,.unified [data-op=Delete] .old{padding:14px 14px 16px}
 section p,.lead{font-size:16px}.list>div,.raw>div{grid-template-columns:minmax(0,1fr);gap:4px}
 }
 @media print{:root{--bg:#fff;color-scheme:light}nav,aside,.cols,.seen,.keys,details:not([open]),article.now header:before{display:none!important}.page{display:block}.wide{padding-inline:0}.hero{padding:0 0 16px}main{padding:0}
-article{padding:8px 0 16px;break-inside:avoid}header{break-after:avoid;margin-bottom:8px}.more:not(:has(details[open])){display:none}.list{max-height:none;overflow:visible}.list>div,section img{break-inside:avoid}article.done .body{display:block}del{text-decoration:line-through}ins{text-decoration:underline}.lead.fold{display:block}footer{background:none;break-inside:avoid}footer .wide{padding:12px 0}.pair{gap:24px}section p,.lead{font-size:15px}section img{max-height:300px}}
+article{padding:8px 0 16px;break-inside:avoid}header{break-after:avoid;margin-bottom:8px}.more:not(:has(details[open],.style)){display:none}.list{max-height:none;overflow:visible}.list>div,section img{break-inside:avoid}article.done .body{display:block}del{text-decoration:line-through}ins{text-decoration:underline}.lead.fold{display:block}footer{background:none;break-inside:avoid}footer .wide{padding:12px 0}.pair{gap:24px}section p,.lead{font-size:15px}section img{max-height:300px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .audit{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--muted);font-size:14px}
 .audit>details[open],.pixels[open]{flex-basis:100%;min-width:0}
@@ -185,7 +192,7 @@ article{padding:8px 0 16px;break-inside:avoid}header{break-after:avoid;margin-bo
 <button type="button" id="open-toc" aria-expanded="false">目录</button>
 <div class="chips" role="group" aria-label="改动类型"><button type="button" data-filter="" aria-pressed="true">全部<span>@@COUNT@@</span></button>@@OPTIONS@@</div>
 <div class="tools"><div class="views" role="group" aria-label="对照方式"><button type="button" aria-pressed="true" data-view="split">左右对照</button><button type="button" aria-pressed="false" data-view="unified">统一差异</button></div>
-<div class="step"><button type="button" class="prev" data-step="-1" aria-label="上一处"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 12.5l6-6 6 6"/></svg></button><span id="total"></span><button type="button" class="next" data-step="1">下一处</button></div></div>
+<div class="step"><button type="button" class="prev" data-step="-1" aria-label="上一处"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 12.5l6-6 6 6"/></svg></button><span id="total"></span><button type="button" class="next" data-step="1">下一处</button><button type="button" id="toggle-read" aria-pressed="false" aria-keyshortcuts="X" disabled>已看</button></div></div>
 </div></nav>
 <div class="page wide">
 <aside aria-label="改动目录"><input type="search" placeholder="搜索文字或位置" aria-label="搜索文字或位置">
@@ -194,13 +201,14 @@ article{padding:8px 0 16px;break-inside:avoid}header{break-after:avoid;margin-bo
 @@CARDS@@
 <div id="empty" hidden><b>没有符合条件的改动</b>可以清除搜索词，或换一种改动类型。</div></main>
 </div>
-<footer><div class="wide"><p class="keys">快捷键<kbd>J</kbd>下一处<kbd>K</kbd>上一处<kbd>X</kbd>标为已看。已看标记仅在本次打开期间有效。</p>
+<footer><div class="wide"><p class="keys">快捷键<kbd>J</kbd>下一处<kbd>K</kbd>上一处<kbd>X</kbd>切换已看<kbd>Shift + X</kbd>已看并下一处。已看标记仅在本次打开期间有效。</p>
 <p>公式以线性记法显示。复杂排版和修订请在 Word 中核对。</p><ul>@@WARN@@</ul></div></footer>
 <dialog aria-label="查看原图"><img alt="文档插图"></dialog>
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const cards=$$('article'), search=$('[type=search]'), pending=$('#pending'), chips=$$('.chips button'), views=$$('.views button');
 const nav=$('nav'), list=$('aside ol'), dialog=$('dialog');
+const toggleRead=$('#toggle-read');
 const box=card=>card.querySelector('.seen input');
 for(const grid of $$('.sheet a')) grid.addEventListener('click',event=>{
  const card=document.getElementById(grid.hash.slice(1))?.closest('article');
@@ -293,10 +301,16 @@ const links=cards.map(card=>{
 
 const line=()=>(getComputedStyle(nav).position==='sticky'?nav.offsetHeight:0)+(document.body.classList.contains('unified')?0:34);
 const shown=()=>cards.filter(card=>!card.hidden);
+function syncRead(){
+ const card=cards[current], done=card&&box(card).checked;
+ toggleRead.disabled=!card||card.hidden;
+ toggleRead.setAttribute('aria-pressed',String(!!done));
+ toggleRead.textContent=done?'取消已看':'已看';
+}
 function mark(i){
  if(i===current) return;
  cards[current]?.classList.remove('now'); links[current]?.firstChild.removeAttribute('aria-current');
- current=i;
+ current=i; syncRead();
  if(i<0) return;
  cards[i].classList.add('now');
  const link=links[i].firstChild; link.setAttribute('aria-current','true');
@@ -356,7 +370,7 @@ function filter(){
  document.body.classList.toggle('none',cards.length===0);
  $('#empty').hidden=count>0;
  if(current>=0&&cards[current].hidden) mark(-1);
- fold(); spy();
+ locked=0; fold(); spy(); syncRead();
 }
 function read(){
  const done=cards.filter(card=>box(card).checked).length;
@@ -367,8 +381,24 @@ function drawer(open){document.body.classList.toggle('toc',open);$('#open-toc').
 
 cards.forEach((card,i)=>box(card).addEventListener('change',()=>{
  card.classList.toggle('done',box(card).checked); links[i].classList.toggle('done',box(card).checked);
- read(); if(pending.checked) filter(); else spy();
+ read();
+ if(pending.checked){
+  const all=shown(), at=all.indexOf(card);
+  const target=all[at+1]||all[at-1];
+  filter(); go(target);
+ }else{
+  // Collapsing a long card changes the scroll position. Keep its header selected.
+  go(card); syncRead();
+ }
 }));
+function reviewCurrent(advance){
+ const card=cards[current];
+ if(!card||card.hidden) return;
+ const all=shown(), next=all[all.indexOf(card)+1];
+ if(!advance||!box(card).checked) box(card).click();
+ if(advance&&next) go(next);
+}
+toggleRead.addEventListener('click',()=>reviewCurrent(false));
 for(const button of views) button.addEventListener('click',()=>setView(button.dataset.view));
 for(const chip of chips) chip.addEventListener('click',()=>{
  kind=chip.dataset.filter===kind?'':chip.dataset.filter;
@@ -394,7 +424,7 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||dialog.open||e.target.matches('[type=search]')) return;
  const key=e.key.toLowerCase();
  if(key==='j') step(1); else if(key==='k') step(-1);
- else if(key==='x'&&current>=0) box(cards[current]).click();
+ else if(key==='x') reviewCurrent(e.shiftKey);
 });
 let frame=0;
 addEventListener('scroll',()=>{if(!frame) frame=requestAnimationFrame(()=>{frame=0;spy();});},{passive:true});

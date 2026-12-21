@@ -50,6 +50,10 @@ static partial class Review
         var kinds = new Dictionary<ChangeCategory,int>();
         var topics = new Dictionary<string,int>();
         var visible = ReviewGroups(report).ToList();
+        var counts=report.Changes.SelectMany(c=>c.StyleChanges??[]).GroupBy(d=>d)
+            .Where(g=>g.Count()>1).ToDictionary(g=>g.Key,g=>g.Count());
+        var common=counts.Count==0 ? "" : "<details class='shared'><summary>重复格式变化 · "+counts.Count+" 项</summary>"+
+            string.Concat(counts.Select(pair=>$"<div class='finding'>{StyleSummary(pair.Key)} · {pair.Value} 处</div>"))+"</details>";
         foreach (var (group,twin) in visible)
         {
             var change=group[0];
@@ -82,15 +86,13 @@ static partial class Review
             {
                 var ranges=DocRefract.Core.Diff.StyleSignature.MovedRanges(
                     change.BeforeText??"",change.AfterText??"",
-                    change.BeforeInfo?.Formatting??[],change.AfterInfo?.Formatting??[]);
+                    DocRefract.Core.Diff.StyleSignature.Comparable(change.BeforeInfo),DocRefract.Core.Diff.StyleSignature.Comparable(change.AfterInfo));
                 foreach(var (from,to) in ranges)
                 {
                     oldText+=Position(change.BeforeText!,from);
                     newText+=Position(change.AfterText!,to);
                 }
             }
-            if (HiddenStyleChange(twin ?? change))
-                newText+="<span class='note'>样式定义有变化，涉及的属性未在此列出</span>";
             oldText+=ResearchNotes(change,true);
             newText+=ResearchNotes(change,false);
             oldText += original.Image(change.BeforeImage,change.BeforeMediaHash);
@@ -124,8 +126,15 @@ static partial class Review
             }
             // A picture and its size are separate records. Only the size record holds the raw geometry.
             var raw = change.Category == ChangeCategory.Media && twin != null ? twin : change;
-            var detail = raw.BeforeStyle == raw.AfterStyle && raw.BeforeParts == null ? "" :
-                $"<details class='raw'><summary>原始样式数据</summary><div><code>{Styles(raw.BeforeParts,raw.BeforeStyle)}</code><code>{Styles(raw.AfterParts,raw.AfterStyle)}</code></div></details>";
+            static string OriginalStyles(WordInfo? info) => E(string.Join("\n",
+                new[]{info?.StyleDescription}.Concat((info?.Formatting??[]).Select(f=>f.Style).Distinct())
+                    .Where(s=>!string.IsNullOrEmpty(s))));
+            var detail = raw.BeforeStyle == raw.AfterStyle && raw.BeforeParts == null
+                && raw.BeforeInfo?.StyleDescription==raw.AfterInfo?.StyleDescription
+                && (raw.BeforeInfo?.Formatting??[]).SequenceEqual(raw.AfterInfo?.Formatting??[]) ? "" :
+                $"<details class='raw'><summary>原始样式数据</summary><div><code>{OriginalStyles(raw.BeforeInfo)}<br>{Styles(raw.BeforeParts,raw.BeforeStyle)}</code><code>{OriginalStyles(raw.AfterInfo)}<br>{Styles(raw.AfterParts,raw.AfterStyle)}</code></div></details>";
+            var format=twin?.Category==ChangeCategory.Format ? twin : change;
+            detail=StyleDetails(format,counts)+detail;
             if(change.BeforeMediaHash!=null && change.AfterMediaHash!=null && oldText.Contains("<img ") && newText.Contains("<img ")) detail+=ImageTools;
             if (change.BeforeContext!=null || change.AfterContext!=null)
             {
@@ -162,12 +171,12 @@ static partial class Review
         return Regex.Replace(template, @"@@\w+@@", m => m.Value switch {
             "@@BEFORE@@" => FileLabel(report.Before,"原稿"), "@@AFTER@@" => FileLabel(report.After,"改稿"),
             "@@COUNT@@" => visible.Count.ToString(),
-            "@@TITLE@@" => visible.Count == 0 ? "未发现差异" : $"{visible.Count} 处改动",
+            "@@TITLE@@" => visible.Count == 0 ? (report.StyleOrigins==null ? "未发现差异" : "仅样式来源变化") : $"{visible.Count} 处改动",
             "@@NOTE@@" => report.Filter!=null ? "已筛选 · "+E(report.Filter) :
                 visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
                 visible.Count == report.Changes.Count ? "" : $"由 {report.Changes.Count} 条记录合并而来。",
             "@@OPTIONS@@" => filters, "@@CARDS@@" => cards.ToString(),
-            "@@AUDIT@@" => ResearchPanel(report),
+            "@@AUDIT@@" => ResearchPanel(report)+common,
             "@@WARN@@" => warning, _ => m.Value
         });
     }
