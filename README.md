@@ -43,7 +43,8 @@ SEQ 题注的 references[].display 是已保存的显示值，computed 是推算
 只读比较不刷新 Word 域，LISTNUM 和复杂域仍需在 Word 内核查
 charts 比较标准图表定义、公式、缓存数据和嵌入工作簿文件摘要，未逐单元格解析工作簿或读取外部数据源
 cellMerge 说明单元格跨列和横纵合并状态，表格位置仍按物理单元格计算
-表格增删行列的 cellChanges 保留各节点记录，位置按物理单元格计算
+表格增删及移动行列的 cellChanges 保留各节点记录，位置按物理单元格计算
+HTML 整表对照按匹配结果对齐规则表格，表格布局变化单独折叠
 HTML 嵌入 PNG、JPEG、GIF 和 WebP，每图不超过 6 MiB，每个输入最多 16 MiB，JSON 只保留图片摘要
 公式按 OMML 结构转线性记法，批注引用正文最多 512 个 UTF-16 代码单元
 src/Cli/ 命令行参数和文本输出
@@ -59,6 +60,7 @@ licenses/ 第三方许可
 ./test.sh basic 验证 Linux 发行版和命令行退出码
 ./test.sh complex 验证拆段、合段、移动改写和易误配用例，依赖 zip 和 jq
 ./test.sh word 验证格式、公式、引用域、图片、表格和协作记录，依赖 unzip、zip 和 jq
+./test.sh tables 验证行列对应、增删移动、表头改名和合并单元格
 ./test.sh styles 验证中英文字体别名、样式继承和重复格式汇总
 ./test.sh objects 验证引用、链接、编号、图表、合并单元格、输出格式和筛选，依赖 unzip、zip 和 jq
 ./test.sh numbering 验证多级列表、样式继承、重启和 SEQ 题注，依赖 unzip、zip 和 jq

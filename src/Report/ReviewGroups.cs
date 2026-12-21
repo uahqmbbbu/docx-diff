@@ -22,7 +22,7 @@ static partial class Review
         var ordered = new List<List<ChangeRecord>>();
         foreach(var c in report.Changes)
         {
-            if(merged.Contains(c)) continue;
+            if(Manuscript.TableLayout(c) || merged.Contains(c)) continue;
             if(c.Category is not (ChangeCategory.Format or ChangeCategory.Layout)
                 || c.BeforeText!=c.AfterText || c.BeforeMediaHash!=null || c.AfterMediaHash!=null
                 || c.BeforeInfo?.Table!=null || c.AfterInfo?.Table!=null || Topics(c).Any(t=>t!="表格")

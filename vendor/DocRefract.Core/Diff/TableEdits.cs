@@ -63,7 +63,7 @@ internal sealed partial class DiffEngine
         for(int i=0;i<result.Count;i++)
         {
             var root=result[i];
-            if(root.CellChanges is not {} group) continue;
+            if(root.Operation==ChangeOperation.Move || root.CellChanges is not {} group) continue;
             var add=root.Operation==ChangeOperation.Insert;
             var text=string.Join("\n",group.Where(c=>c.Category==ChangeCategory.Content)
                 .Select(c=>add?c.AfterText:c.BeforeText));

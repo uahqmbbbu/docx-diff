@@ -27,6 +27,12 @@ public sealed record DiffReport
     public IReadOnlyList<TableView> Tables { get; init; } = [];
     [System.Text.Json.Serialization.JsonIgnore]
     public Dictionary<string,string> MatchedTables { get; init; } = new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Dictionary<string,TableGridMatch> Grids { get; init; } = new();
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }
+
+// Zero-based physical indices, -1 for a gap. JSON retains original coordinates.
+public record AxisMatch(int Old,int New,bool Moved=false);
+public record TableGridMatch(AxisMatch[] Rows,AxisMatch[] Columns);

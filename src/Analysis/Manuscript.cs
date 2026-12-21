@@ -47,6 +47,9 @@ static partial class Manuscript
     [GeneratedRegex(@"^(.*?/t\[\d+\](?:/r\[\d+\]/c\[\d+\]/t\[\d+\])*)/r\[(\d+)\]/c\[(\d+)\]")]
     private static partial Regex Cell();
 
+    internal static bool TableLayout(ChangeRecord c) => c.Category==ChangeCategory.Layout &&
+        c.Operation==ChangeOperation.Replace && c.BeforeInfo?.Table!=null && c.BeforeInfo.CellMerge==c.AfterInfo?.CellMerge;
+
     public static IEnumerable<TableView> Tables(DocumentSnapshot doc,IReadOnlyList<ChangeRecord> selected,bool old,Dictionary<string,string> matches)
     {
         var reverse=matches.ToDictionary(x=>x.Value,x=>x.Key);
@@ -54,6 +57,7 @@ static partial class Manuscript
         var tables=new HashSet<string>();
         foreach(var c in selected)
         {
+            if(TableLayout(c)) continue;
             if(c.BeforeBookmark!=null || c.AfterBookmark!=null) continue;
             foreach(var child in c.CellChanges??[c])
             {

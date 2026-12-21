@@ -171,9 +171,9 @@ static partial class Review
         return Regex.Replace(template, @"@@\w+@@", m => m.Value switch {
             "@@BEFORE@@" => FileLabel(report.Before,"原稿"), "@@AFTER@@" => FileLabel(report.After,"改稿"),
             "@@COUNT@@" => visible.Count.ToString(),
-            "@@TITLE@@" => visible.Count == 0 ? (report.StyleOrigins==null ? "未发现差异" : "仅样式来源变化") : $"{visible.Count} 处改动",
+            "@@TITLE@@" => visible.Count == 0 && report.Changes.Any(Manuscript.TableLayout) ? "仅表格布局变化" : visible.Count == 0 ? (report.StyleOrigins==null ? "未发现差异" : "仅样式来源变化") : $"{visible.Count} 处改动",
             "@@NOTE@@" => report.Filter!=null ? "已筛选 · "+E(report.Filter) :
-                visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
+                visible.Count == 0 && report.Changes.Any(Manuscript.TableLayout) ? "展开表格布局查看位置。" : visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
                 visible.Count == report.Changes.Count ? "" : $"由 {report.Changes.Count} 条记录合并而来。",
             "@@OPTIONS@@" => filters, "@@CARDS@@" => cards.ToString(),
             "@@AUDIT@@" => ResearchPanel(report)+common,

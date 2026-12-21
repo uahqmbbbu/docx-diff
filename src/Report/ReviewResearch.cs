@@ -3,6 +3,7 @@ using System.Text;
 
 static partial class Review
 {
+
     static string ResearchPanel(DiffReport report)
     {
         var html=new StringBuilder("<div class='audit'>");
@@ -29,28 +30,57 @@ static partial class Review
         foreach(var issue in issues)
             html.Append($"<div class='finding'><b>{E(issue.Target)}</b> · {E(issue.Message)}　{(issue.Document=="si"?"SI":"改稿")} {E(Location(issue.Anchor))}</div>");
         html.Append("</details>");
+        var layout=report.Changes.Where(Manuscript.TableLayout).ToArray();
+        if(layout.Length>0)
+        {
+            html.Append($"<details><summary>表格布局 · {layout.Length} 处</summary>");
+            foreach(var c in layout)
+                html.Append($"<div class='finding' id='{E(c.Id)}'>{E(c.Id)} · {E(Location(c.BeforeAnchor))} → {E(Location(c.AfterAnchor))} {StyleDetails(c,new())}<small>{E(c.BeforeStyle)} → {E(c.AfterStyle)}</small></div>");
+            html.Append("</details>");
+        }
         if(report.Tables.Count>0)
         {
             html.Append("<details class='grids'><summary>整表对照 · 改动单元格已着色</summary>");
             foreach(var group in report.Tables.GroupBy(t=>t.Pair))
             {
                 var title=string.Join(" → ",group.Select(t=>Location(t.Anchor)).Distinct());
-                html.Append($"<details><summary>{E(title)}</summary><div class='gridpair'>");
+                var aligned=group.Count()==2 && report.Grids.ContainsKey(group.Key);
+                var style=aligned?$" style='--grid-width:{report.Grids[group.Key].Columns.Length*6+3}em'":"";
+                html.Append($"<details><summary>{E(title)}</summary><div class='gridpair'{style}>");
                 foreach(var table in group)
                 {
                     bool old=table.Side=="before";
-                    html.Append($"<div class='sheet {(old?"from":"to")}'><table><caption>{(old?"原稿":"改稿")} · {table.Rows.Length} 行</caption><tbody>");
-                    int row=0;
-                    foreach(var cells in table.Rows)
+                    html.Append($"<div class='sheet {(old?"from":"to")}'><table><caption><span>{(old?"原稿":"改稿")} · {table.Rows.Length} 行</span></caption><tbody>");
+                    var peer=group.FirstOrDefault(t=>t.Side!=table.Side);
+                    var grid=peer==null?null:report.Grids.GetValueOrDefault(group.Key);
+                    int Here(AxisMatch m) => old?m.Old:m.New;
+                    int There(AxisMatch m) => old?m.New:m.Old;
+                    static AxisMatch[] Identity(int count) => Enumerable.Range(0,count).Select(i=>new AxisMatch(i,i)).ToArray();
+                    foreach(var row in grid?.Rows??Identity(table.Rows.Length))
                     {
-                        html.Append($"<tr><th scope='row'>{++row}</th>");
-                        foreach(var cell in cells)
+                        int r=Here(row);
+                        html.Append($"<tr><th scope='row'>{(r<0?"":(r+1).ToString())}</th>");
+                        foreach(var col in grid?.Columns??Identity(table.Rows[r].Length))
                         {
+                            int c=Here(col);
+                            if(r<0 || c<0) { html.Append("<td class='gap'></td>"); continue; }
+                            var cell=table.Rows[r][c];
                             var label=E(Location(cell.Anchor));
-                            var value=E(cell.Text)+(cell.Merge==null?"":"<small> "+E(cell.Merge)+"</small>");
+                            var value=E(cell.Text);
+                            var partial=false;
+                            if(grid!=null && There(row)>=0 && There(col)>=0 && cell.Changes.Length>0)
+                            {
+                                var other=peer!.Rows[There(row)][There(col)].Text;
+                                if(other!=cell.Text && !row.Moved && !col.Moved)
+                                {
+                                    value=old?Highlight(cell.Text,other).Item1:Highlight(other,cell.Text).Item2;
+                                    partial=true;
+                                }
+                            }
+                            if(cell.Merge!=null) value+="<small> "+E(cell.Merge)+"</small>";
                             if(cell.Changes.Length>0)
                                 value=$"<a href='#{E(cell.Changes[0])}' title='{label} · {E(string.Join(", ",cell.Changes))}'>{(value==""?"∅":value)}</a>";
-                            html.Append($"<td title='{label}'>{value}</td>");
+                            html.Append($"<td class='{(partial?"partial":"")}' title='{label}'>{value}</td>");
                         }
                         html.Append("</tr>");
                     }

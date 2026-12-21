@@ -15,7 +15,8 @@ internal sealed partial class DiffEngine
         string beforeName,
         string afterName)
     {
-        var alignment = Align(before.Nodes, after.Nodes);
+        var grids = new Dictionary<string,TableGridMatch>();
+        var alignment = AlignTables(Align(before.Nodes, after.Nodes), grids);
         var moves = FindMoves(alignment);
         var groups = GroupParagraphs(alignment, moves);
         var origins=new List<StyleOrigin>();
@@ -54,6 +55,7 @@ internal sealed partial class DiffEngine
             },
             Changes = changes,
             StyleOrigins = origins.Count==0 ? null : origins,
+            Grids = grids,
             MatchedTables = alignment.Where(x=>x.Before?.Info?.Table=="table" && x.After?.Info?.Table=="table")
                 .ToDictionary(x=>x.Before!.Anchor,x=>x.After!.Anchor),
             Summary = DiffSummary.From(changes),
@@ -327,7 +329,7 @@ internal sealed partial class DiffEngine
         var insertions = new Dictionary<MoveKey, Queue<int>>();
         for (var index = 0; index < alignment.Count; index++)
         {
-            if (alignment[index] is { Before: null, After: { } node } && IsMoveCandidate(node))
+            if (!alignment[index].InGrid && alignment[index] is { Before: null, After: { } node } && IsMoveCandidate(node))
             {
                 var key = MoveKey.From(node);
                 if (!insertions.TryGetValue(key, out var queue))
@@ -343,7 +345,7 @@ internal sealed partial class DiffEngine
         var moves = new Dictionary<int, int>();
         for (var index = 0; index < alignment.Count; index++)
         {
-            if (alignment[index] is not { Before: { } node, After: null } || !IsMoveCandidate(node))
+            if (alignment[index].InGrid || alignment[index] is not { Before: { } node, After: null } || !IsMoveCandidate(node))
             {
                 continue;
             }
@@ -371,6 +373,7 @@ internal sealed partial class DiffEngine
         for (var index = 0; index < alignment.Count; index++)
         {
             var item = alignment[index];
+            if (item.AxisMove != null) changes.Add(item.AxisMove);
             if (groups.TryGetValue(index, out var group))
             {
                 if (group != null) changes.Add(group);
@@ -551,7 +554,11 @@ internal sealed partial class DiffEngine
         Insert,
     }
 
-    private sealed record Alignment(DocumentNode? Before, DocumentNode? After);
+    private sealed record Alignment(DocumentNode? Before, DocumentNode? After)
+    {
+        public bool InGrid { get; set; }
+        public ChangeRecord? AxisMove { get; set; }
+    }
 
     private sealed record AlignmentKey(
         NodeKind Kind,

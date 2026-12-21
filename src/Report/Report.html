@@ -176,10 +176,15 @@ article{padding:8px 0 16px;break-inside:avoid}header{break-after:avoid;margin-bo
 .sheet{max-height:55vh;overflow:auto;background:var(--tint);border-radius:12px}
 .sheet table{width:100%;border-collapse:collapse;font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
 .sheet caption{text-align:left;padding:10px 14px;color:var(--text);font-weight:600}
+.sheet caption span{position:sticky;left:14px}.gridpair[style] td{padding-inline:5px}
 .sheet td,.sheet th{padding:6px 10px;white-space:pre-wrap;border:1px solid var(--tint2);min-width:6em;max-width:22em}
+.gridpair[style] table{table-layout:fixed;min-width:var(--grid-width);overflow-wrap:anywhere}
+.gridpair[style] th{width:3em}
+.sheet .partial :is(del,ins){display:inline-block;max-width:100%}
+.sheet .gap{background:var(--tint2)}.sheet .partial a{text-decoration:none}
 .sheet th{min-width:2em}.sheet a{color:inherit;text-decoration:underline;text-underline-offset:3px}
-.from td:has(a),.old .numeric{color:var(--del-text);background:var(--del)}
-.to td:has(a),.new .numeric{color:var(--ins-text);background:var(--ins)}
+.from td:not(.partial):has(a),.old .numeric{color:var(--del-text);background:var(--del)}
+.to td:not(.partial):has(a),.new .numeric{color:var(--ins-text);background:var(--ins)}
 .numeric{padding:4px 9px;border-radius:6px;font-variant-numeric:tabular-nums;width:fit-content}
 .pixeltools{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;margin-bottom:12px}
 .pixeltools input{accent-color:var(--clay);vertical-align:middle;cursor:pointer}
@@ -210,6 +215,25 @@ const cards=$$('article'), search=$('[type=search]'), pending=$('#pending'), chi
 const nav=$('nav'), list=$('aside ol'), dialog=$('dialog');
 const toggleRead=$('#toggle-read');
 const box=card=>card.querySelector('.seen input');
+// Both sheets use identical column tracks. Equalize wrapped rows on
+// expansion and resize, keeping the physical row numbers on each side.
+for(const pair of $$('.gridpair[style]')){
+ const [a,b]=pair.children;
+ for(const [source,target] of [[a,b],[b,a]]) source.addEventListener('scroll',()=>{
+  target.scrollLeft=source.scrollLeft;
+  target.scrollTop=source.scrollTop;
+ });
+ const rows=[...a.querySelectorAll('tr')].map((tr,i)=>[tr,b.querySelector('table').rows[i]]);
+ let width=0;
+ new ResizeObserver(()=>{
+  if(width===pair.clientWidth)return;
+  width=pair.clientWidth;
+  if(!width)return;
+  for(const [x,y] of rows)x.style.height=y.style.height='';
+  const heights=rows.map(([x,y])=>Math.max(x.offsetHeight,y.offsetHeight));
+  rows.forEach(([x,y],i)=>x.style.height=y.style.height=heights[i]+'px');
+ }).observe(pair);
+}
 for(const grid of $$('.sheet a')) grid.addEventListener('click',event=>{
  const card=document.getElementById(grid.hash.slice(1))?.closest('article');
  if(!card)return;
