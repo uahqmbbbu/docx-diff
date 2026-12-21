@@ -63,4 +63,5 @@ licenses/ 第三方许可
 改写中的重复文字按附近上下文和出现次序定位格式移动，重复次数改变且上下文无法区分时可能漏报
 HTML 折叠重复的格式和布局变化，同一处的文字与格式、图片与尺寸记录合为一张卡，JSON 保留逐条记录
 发布 GitHub Release 时使用 v主版本.次版本.修订号 或 v主版本.次版本.修订号-beta.序号，工作流按标签构建、测试并上传两个平台的包
+手动重建已发布的预发行包用 gh workflow run release.yml --ref main -f release_tag=v1.0.0-beta.1，使用所选分支源码并替换该预发行版附件，标签不移动
 本地 ./build.sh 优先读取 RELEASE_TAG、GitHub 标签和最近可达的版本标签，无标签时为 v0.0.0-dev

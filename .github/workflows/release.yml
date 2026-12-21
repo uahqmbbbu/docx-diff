@@ -2,6 +2,15 @@ name: Build release packages
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing prerelease tag to rebuild from the selected revision
+        required: true
+        type: string
+
+concurrency:
+  group: packages-${{ github.event.release.tag_name || inputs.release_tag }}
 
 permissions:
   contents: write
@@ -10,7 +19,7 @@ jobs:
   package:
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,6 +27,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Check manual rebuild target
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" == v* ]]
+          gh release view "$RELEASE_TAG" --json isPrerelease,isDraft |
+            jq -e '.isPrerelease and (.isDraft | not)'
       - name: Build from the release tag
         run: ./build.sh
       - name: Run public tests
@@ -26,4 +43,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$RELEASE_TAG" dist/docx-diff-linux-x64.tar.gz dist/docx-diff-win-x64.zip
+          cd dist
+          files=(docx-diff-linux-x64.tar.gz docx-diff-win-x64.zip)
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then flags+=(--clobber); fi
+          gh release upload "$RELEASE_TAG" "${files[@]}" "${flags[@]}"
+          echo "Source: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
