@@ -1,3 +1,4 @@
+using DocRefract.Core.Model;
 using DocRefract.Core.Diff;
 using DocRefract.Core.Extraction;
 
@@ -5,6 +6,7 @@ namespace DocRefract.Core;
 
 public sealed class ComparisonService : IComparisonService
 {
+    public DocumentSnapshot Inspect(string path) => DocumentExtractorFactory.ForPath(path).Extractor.Extract(path);
     public ComparisonResult Compare(
         string beforePath,
         string afterPath,

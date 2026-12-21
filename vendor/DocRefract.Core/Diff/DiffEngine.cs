@@ -22,6 +22,7 @@ internal sealed partial class DiffEngine
         LabelColumns(changes,before,false);
         LabelColumns(changes,after,true);
         changes = GroupTableEdits(changes);
+        CompareBookmarks(changes,before,after);
 
         for (var index = 0; index < changes.Count; index++)
         {
@@ -51,6 +52,8 @@ internal sealed partial class DiffEngine
                 Sha256 = after.SourceHash,
             },
             Changes = changes,
+            MatchedTables = alignment.Where(x=>x.Before?.Info?.Table=="table" && x.After?.Info?.Table=="table")
+                .ToDictionary(x=>x.Before!.Anchor,x=>x.After!.Anchor),
             Summary = DiffSummary.From(changes),
             Warnings = before.Warnings
                 .Concat(after.Warnings)

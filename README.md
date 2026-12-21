@@ -12,8 +12,18 @@ WSL 运行 ./dist/linux-x64/docx-diff examples/before.docx examples/after.docx -
 --context 2 输出前后各两段，范围 0–100，JSON 分别存入 beforeContext 和 afterContext
 终端上下文优先使用改稿，删除时使用原稿，--out 指定的目录始终写所选范围的完整 JSON 和 HTML
 --version 查看引擎版本和 JSON 版本
+--numbers 筛选数值、科学计数法、指数和常见单位的变化，numbers.before 和 numbers.after 保留写法及次序
+--bookmarks 筛选正文书签变化，beforeBookmark 和 afterBookmark 保存名称、位置、预览及摘要，忽略 _GoBack
+--numbers 和 --bookmarks 同用时取并集，可叠加 --section、--json、--unified 或 --markdown
+docx-diff 正文.docx --references --si 补充材料.docx --json 只检查引用，发现疑点返回 1，无疑点返回 0
+两稿比较时加 --si 补充材料.docx 联查改稿与 SI，引用疑点见 referenceIssues，常规退出码仍按改动记录计算
+coverage 统计书签、内部链接、题注、文字引用和未联查的 SI 引用，--check --json 同时返回检查结果
+题注识别以中英文图表标记、数字和 S 编号为主，公式识别支持段尾括号编号，检查结果需人工核对
+数值筛选也可能包括年份和引文编号，复杂公式及公式图片需另行核查
+tables 含涉及改动的完整表格，按物理单元格展示，HTML 可从着色单元格跳转到改动
+HTML 可叠加查看成对图片与解码像素差异，大图超过 800 万像素或单边 8192 像素时缩略采样
 Agent 读取 changes 中的 category、operation、beforeAnchor、afterAnchor、beforeText、afterText
-JSON 1.4 支持 split、merge 操作，beforeParts 和 afterParts 保留各段原文、位置和样式
+JSON 1.5 支持 split、merge 操作，beforeParts 和 afterParts 保留各段原文、位置和样式
 拆合段与移动并改写归入 structure，move 可同时改变文字，需检查 beforeText 和 afterText
 普通正文相邻 2–6 段支持拆合段识别，confidence 为去除段落边界后的文字相似度，非统计概率
 退出码 0 未发现差异，1 发现差异，2 出错
@@ -39,6 +49,7 @@ licenses/ 第三方许可
 ./test-word.sh 验证格式、公式、引用域、图片、表格和协作记录，依赖 unzip、zip 和 jq
 ./test-objects.sh 验证引用、链接、编号、图表、合并单元格、输出格式和筛选，依赖 unzip、zip 和 jq
 ./test-numbering.sh 验证多级列表、样式继承、重启和 SEQ 题注，依赖 unzip、zip 和 jq
+./test-research.sh 验证数值、书签、整表对照和正文与 SI 的引用核查，依赖 unzip、zip 和 jq
 ./test-history.sh 读取本地 testdata/paper-history，需 Node.js、jq、unzip，生成 report/history/index.html
 历史回归依赖本地私有样稿，公开仓库与发行包均不含该数据
 仅空白分片或改字造成的区间偏移不计为格式变化

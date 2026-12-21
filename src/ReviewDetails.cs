@@ -102,6 +102,8 @@ static partial class Review
     static IEnumerable<string> Topics(ChangeRecord change)
     {
         var a=change.BeforeInfo;
+        if(change.Numbers!=null) yield return "数值";
+        if((change.BeforeBookmark??change.AfterBookmark)!=null) yield return "书签";
         var b=change.AfterInfo;
         if (!(a?.Equations??[]).SequenceEqual(b?.Equations??[])) yield return "公式";
         if (change.CitationChange!=null) yield return "引用";

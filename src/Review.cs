@@ -93,6 +93,8 @@ static partial class Review
             }
             if (HiddenStyleChange(twin ?? change))
                 newText+="<span class='note'>样式定义有变化，涉及的属性未在此列出</span>";
+            oldText+=ResearchNotes(change,true);
+            newText+=ResearchNotes(change,false);
             oldText += original.Image(change.BeforeImage,change.BeforeMediaHash);
             newText += modified.Image(change.AfterImage,change.AfterMediaHash);
             // A whole column is anchored at its first cell, so its heading skips the row.
@@ -126,6 +128,7 @@ static partial class Review
             var raw = change.Category == ChangeCategory.Media && twin != null ? twin : change;
             var detail = raw.BeforeStyle == raw.AfterStyle && raw.BeforeParts == null ? "" :
                 $"<details class='raw'><summary>原始样式数据</summary><div><code>{Styles(raw.BeforeParts,raw.BeforeStyle)}</code><code>{Styles(raw.AfterParts,raw.AfterStyle)}</code></div></details>";
+            if(change.BeforeMediaHash!=null && change.AfterMediaHash!=null && oldText.Contains("<img ") && newText.Contains("<img ")) detail+=ImageTools;
             if (change.BeforeContext!=null || change.AfterContext!=null)
             {
                 static string Nearby(ParagraphContext? context,string? text) => context==null ? "" :
@@ -166,6 +169,7 @@ static partial class Review
                 visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
                 visible.Count == report.Changes.Count ? "" : $"由 {report.Changes.Count} 条记录合并而来。",
             "@@OPTIONS@@" => filters, "@@CARDS@@" => cards.ToString(),
+            "@@AUDIT@@" => ResearchPanel(report),
             "@@WARN@@" => warning, _ => m.Value
         });
     }

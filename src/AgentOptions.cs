@@ -7,7 +7,11 @@ internal sealed class AgentOptions
     public string Mode { get; private set; } = "";
     public bool Stat { get; private set; }
     public bool Check { get; private set; }
-    public bool Stdout => Mode!="" || Stat || Check;
+    public bool Numbers {get;private set;}
+    public bool Bookmarks {get;private set;}
+    public bool References {get;private set;}
+    public string? Supplement {get;private set;}
+    public bool Stdout => Mode!="" || Stat || Check || References;
     private readonly HashSet<ChangeCategory> only = [];
     private readonly HashSet<ChangeCategory> ignored = [];
     private int context;
@@ -29,6 +33,10 @@ internal sealed class AgentOptions
                     break;
                 case "--stat": Stat=true; break;
                 case "--check": Check=true; break;
+                case "--si": Supplement=Value(); break;
+                case "--references": References=true; break;
+                case "--numbers": Numbers=true; break;
+                case "--bookmarks": Bookmarks=true; break;
                 case "--ignore-format": ignored.Add(ChangeCategory.Format); break;
                 case "--ignore-layout": ignored.Add(ChangeCategory.Layout); break;
                 case "--only":
@@ -65,12 +73,26 @@ internal sealed class AgentOptions
                 AfterContext=newIndex.Get(c.AfterAnchor,c.AfterParts,context)
             }).Where(c=>Match(c.BeforeContext?.Headings??[]) || Match(c.AfterContext?.Headings??[]));
         }
+        changes=changes.Select(Manuscript.Annotate);
+        if (Numbers || Bookmarks)
+            changes=changes.Where(c=>Numbers && c.Numbers!=null || Bookmarks && (c.BeforeBookmark??c.AfterBookmark)!=null);
         var selected=changes.ToList();
         var filters=new List<string>();
         if(only.Count>0) filters.Add("仅 "+string.Join(", ",only));
         if(ignored.Count>0) filters.Add("忽略 "+string.Join(", ",ignored));
         if(section!=null) filters.Add("章节 "+section);
+        if(Numbers) filters.Add("数值");
+        if(Bookmarks) filters.Add("书签");
+        var supplement=Supplement==null?null:new ComparisonService().Inspect(Supplement);
+        var issues=Manuscript.CheckReferences(result.After,supplement,out var coverage);
         return report with { Changes=selected, Summary=DiffSummary.From(selected),
+            ReferenceIssues=issues,
+            Coverage=coverage,
+            Warnings=supplement==null ? report.Warnings : report.Warnings
+                .Concat(supplement.Warnings.Select(w=>"SI · "+w)).ToArray(),
+            SupplementName=Path.GetFileName(Supplement),
+            Tables=Manuscript.Tables(result.Before,selected,true,report.MatchedTables)
+                .Concat(Manuscript.Tables(result.After,selected,false,report.MatchedTables)).ToArray(),
             Filter=filters.Count==0 ? null : string.Join(" · ",filters) };
     }
 

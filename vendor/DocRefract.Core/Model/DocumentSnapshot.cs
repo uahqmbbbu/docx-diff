@@ -13,6 +13,7 @@ public sealed record DocumentSnapshot
     public required string Extractor { get; init; }
 
     public IReadOnlyList<DocumentNode> Nodes { get; init; } = [];
+    public IReadOnlyList<Bookmark> Bookmarks { get; init; } = [];
 
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }

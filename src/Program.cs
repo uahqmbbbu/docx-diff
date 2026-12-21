@@ -8,6 +8,9 @@ using DocRefract.Core;
 Console.OutputEncoding = new UTF8Encoding(false);
 const string usage = """
     docx-diff 原稿.docx 改稿.docx [--out 目录] [--json | --unified | --markdown]
+    docx-diff 正文.docx --references [--si 补充材料.docx] [--json]
+    --numbers 数值变化  --bookmarks 书签变化  --si 联查改稿和补充材料
+    --references 仅输出改稿引用核查结果，发现疑点返回 1
     --stat 仅统计，--check 仅检查提取警告，可组合并加 --json
     --only content,format,layout,structure,media,visual  选择类别
     --ignore-format  --ignore-layout  --section 标题关键词  --context 段数(0–100)
@@ -25,6 +28,7 @@ if (args is ["--help"] or ["-h"] or [])
 try
 {
     if (args.Length < 2) throw new ArgumentException(usage);
+    if(args[1].StartsWith("--") && args.Contains("--references")) args=[args[0],..args];
     var options=new AgentOptions(args);
     var report=options.Select(new ComparisonService().Compare(args[0],args[1]));
     string? output=options.Output;
@@ -60,10 +64,13 @@ try
     }
     if (options.Mode=="--json")
     {
-        if (!options.Check && !options.Stat) Console.Write(FullJson()+"\n");
+        if(options.References) Console.WriteLine(JsonSerializer.Serialize(new {report.SchemaVersion,report.SupplementName,report.Coverage,report.ReferenceIssues,report.Warnings},serializer));
+        else if (!options.Check && !options.Stat) Console.Write(FullJson()+"\n");
+        else if(options.Check) Console.WriteLine(JsonSerializer.Serialize(new {report.SchemaVersion,report.Filter,report.Summary,report.Coverage,report.ReferenceIssues,report.Warnings},serializer));
         else Console.WriteLine(JsonSerializer.Serialize(new {report.SchemaVersion,report.Filter,report.Summary,report.Warnings},serializer));
     }
     else if (stdout) AgentText.Print(report,options);
+    if(options.References) return report.ReferenceIssues.Count>0 ? 1 : 0;
     return report.Changes.Count == 0 ? 0 : 1;
 }
 catch (Exception ex)

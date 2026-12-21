@@ -8,6 +8,12 @@ public sealed record ChangeRecord
     public required ChangeCategory Category { get; init; }
 
     public required ChangeOperation Operation { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Bookmark? BeforeBookmark { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Bookmark? AfterBookmark { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NumberDelta? Numbers { get; init; }
 
     public string? BeforeAnchor { get; init; }
 

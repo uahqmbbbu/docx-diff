@@ -18,3 +18,9 @@
 加 --section "Methods" 按 Word 大纲标题筛选，加 --context 2 展示前后各两段。
 加 --only content,media 选择类别，或用 --ignore-format 和 --ignore-layout 排除格式和布局。
 筛选后退出码仅对应筛选范围。标准输出模式需加 --out 才会同时生成文件。
+报告顶部展开“整表对照”，点击着色单元格跳到对应改动。成对插图下方可调节叠加透明度或高亮变化像素。
+用“数值”和“书签”筛选改动，命令行对应 --numbers 和 --bookmarks。数值也可能包含年份或引文编号。
+.\docx-diff.exe 原稿.docx 改稿.docx --si 补充材料.docx --out 审阅
+.\docx-diff.exe 改稿.docx --references --si 补充材料.docx
+--references 单独核查书签与常见图表、公式引用，有疑点返回 1。文字引用按格式推断，未识别的题注请人工复核。
+筛选报告仍可能含整张表格、书签摘录和全稿引用信息，请勿直接公开。

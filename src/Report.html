@@ -157,9 +157,26 @@ section p,.lead{font-size:16px}.list>div,.raw>div{grid-template-columns:minmax(0
 @media print{:root{--bg:#fff;color-scheme:light}nav,aside,.cols,.seen,.keys,details:not([open]),article.now header:before{display:none!important}.page{display:block}.wide{padding-inline:0}.hero{padding:0 0 16px}main{padding:0}
 article{padding:8px 0 16px;break-inside:avoid}header{break-after:avoid;margin-bottom:8px}.more:not(:has(details[open])){display:none}.list{max-height:none;overflow:visible}.list>div,section img{break-inside:avoid}article.done .body{display:block}del{text-decoration:line-through}ins{text-decoration:underline}.lead.fold{display:block}footer{background:none;break-inside:avoid}footer .wide{padding:12px 0}.pair{gap:24px}section p,.lead{font-size:15px}section img{max-height:300px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.audit{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--muted);font-size:14px}
+.audit>details[open],.pixels[open]{flex-basis:100%;min-width:0}
+.audit details[open]>summary,.pixels[open]>summary{margin-bottom:10px;color:var(--text)}
+.audit p{font:14px/1.6 var(--sans);margin-bottom:8px}.finding{padding:7px 0;border-top:1px solid var(--tint2)}
+.grids>details{padding:8px 0}.gridpair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:16px}
+.sheet{max-height:55vh;overflow:auto;background:var(--tint);border-radius:12px}
+.sheet table{width:100%;border-collapse:collapse;font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+.sheet caption{text-align:left;padding:10px 14px;color:var(--text);font-weight:600}
+.sheet td,.sheet th{padding:6px 10px;white-space:pre-wrap;border:1px solid var(--tint2);min-width:6em;max-width:22em}
+.sheet th{min-width:2em}.sheet a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.from td:has(a),.old .numeric{color:var(--del-text);background:var(--del)}
+.to td:has(a),.new .numeric{color:var(--ins-text);background:var(--ins)}
+.numeric{padding:4px 9px;border-radius:6px;font-variant-numeric:tabular-nums;width:fit-content}
+.pixeltools{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;margin-bottom:12px}
+.pixeltools input{accent-color:var(--clay);vertical-align:middle;cursor:pointer}
+.pixels canvas{display:block;width:auto;max-width:100%;max-height:70vh;margin:auto;background:white}
+@media print{.audit details:not([open]){display:none}.sheet{max-height:none;overflow:visible}.gridpair{display:block}.sheet td{min-width:0}.pixeltools label{display:none}}
 </style>
 <div class="hero wide"><h1>@@TITLE@@</h1>
-<p class="files"><b>@@BEFORE@@</b><i>→</i><b>@@AFTER@@</b>　@@NOTE@@</p></div>
+<p class="files"><b>@@BEFORE@@</b><i>→</i><b>@@AFTER@@</b>　@@NOTE@@</p>@@AUDIT@@</div>
 <nav><div class="wide">
 <button type="button" id="open-toc" aria-expanded="false">目录</button>
 <div class="chips" role="group" aria-label="改动类型"><button type="button" data-filter="" aria-pressed="true">全部<span>@@COUNT@@</span></button>@@OPTIONS@@</div>
@@ -181,6 +198,62 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const cards=$$('article'), search=$('[type=search]'), pending=$('#pending'), chips=$$('.chips button'), views=$$('.views button');
 const nav=$('nav'), list=$('aside ol'), dialog=$('dialog');
 const box=card=>card.querySelector('.seen input');
+for(const grid of $$('.sheet a')) grid.addEventListener('click',event=>{
+ const card=document.getElementById(grid.hash.slice(1))?.closest('article');
+ if(!card)return;
+ event.preventDefault();
+ if(card.hidden){
+  kind='';search.value='';pending.checked=false;
+  chips.forEach(c=>c.setAttribute('aria-pressed',String(!c.dataset.filter))); filter();
+ }
+ history.replaceState(null,'',grid.hash);go(card);
+});
+for(const detail of $$('.pixels')) detail.addEventListener('toggle',async()=>{
+ const canvas=detail.querySelector('canvas'), status=detail.querySelector('output');
+ if(!detail.open){canvas.width=0;return}
+ try{
+  const card=detail.closest('article'), a=card.querySelector('.old img'), b=card.querySelector('.new img');
+  await Promise.all([a.decode(),b.decode()]);
+  if(!detail.open)return;
+  const slider=detail.querySelector('[type=range]'), mask=detail.querySelector('[type=checkbox]');
+  const size=img=>img.naturalWidth+'×'+img.naturalHeight;
+  const w=Math.max(a.naturalWidth,b.naturalWidth),h=Math.max(a.naturalHeight,b.naturalHeight);
+  const scale=Math.min(1,Math.sqrt(8000000/(w*h)),8192/w,8192/h);
+  canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+  const width=canvas.width,height=canvas.height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  function draw(img,alpha){
+   ctx.globalAlpha=alpha;ctx.drawImage(img,0,0,Math.max(1,Math.round(img.naturalWidth*scale)),Math.max(1,Math.round(img.naturalHeight*scale)));
+  }
+  function compare(){
+   ctx.clearRect(0,0,width,height);draw(a,1);
+   const heat=ctx.getImageData(0,0,width,height), x=heat.data;
+   ctx.clearRect(0,0,width,height);draw(b,1);
+   const y=ctx.getImageData(0,0,width,height).data;
+   let count=0;
+   for(let i=0;i<x.length;i+=4){
+    const diff=Math.max(Math.abs(x[i]-y[i]),Math.abs(x[i+1]-y[i+1]),Math.abs(x[i+2]-y[i+2]),Math.abs(x[i+3]-y[i+3]));
+    if(diff){count++;x[i]=231;x[i+1]=64;x[i+2]=48;x[i+3]=255}
+    else x[i+3]=Math.round(x[i+3]*0.24);
+   }
+   const ratio=a.naturalWidth*b.naturalHeight!==b.naturalWidth*a.naturalHeight?' · 宽高比变化':'';
+   status.textContent=size(a)+' → '+size(b)+ratio+' · '+(scale<1?'缩略采样 · ':'')+
+    (count?'变化 '+count+' 像素 ('+(100*count/(width*height)).toFixed(2)+'%)':
+     scale===1&&size(a)===size(b)?'解码像素相同，可能仅编码或元数据不同':'当前采样未见像素差异')+' · 左上对齐';
+   if(mask.checked)ctx.putImageData(heat,0,0);
+  }
+  function blend(){
+   ctx.clearRect(0,0,width,height);
+   ctx.globalCompositeOperation='lighter';
+   draw(a,1-slider.value/100);draw(b,slider.value/100);
+   ctx.globalCompositeOperation='source-over';
+  }
+  slider.disabled=mask.checked;
+  slider.oninput=blend;
+  mask.onchange=()=>{slider.disabled=mask.checked;if(mask.checked)compare();else blend()};
+  compare();if(!mask.checked)blend();
+ }catch{status.textContent='无法解码或图片过大，请打开原图核对'}
+});
 const texts=cards.map(card=>card.textContent.toLowerCase());
 let kind='', current=-1;
 

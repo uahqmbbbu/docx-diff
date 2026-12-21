@@ -13,6 +13,15 @@ internal static class AgentText
         if (options.Stat || markdown)
             Line($"total {s.Total}  content {s.Content}  format {s.Format}  structure {s.Structure}  layout {s.Layout}  media {s.Media}  visual {s.Visual}");
         foreach(var warning in report.Warnings) Line("! "+warning);
+        if(options.References || options.Check || options.Supplement!=null)
+        {
+            Line($"引用核查 · {report.ReferenceIssues.Count} 处疑点");
+            if(report.Coverage is {} audit)
+                Line($"书签 {audit.Bookmarks} · 内链 {audit.InternalLinks} · 题注 {audit.Labels} · 文字引用 {audit.Mentions} · 未联查 SI 引用 {audit.UncheckedSI}");
+            foreach(var issue in report.ReferenceIssues)
+                Line(Clean($"! {issue.Document} {issue.Anchor} {issue.Target} · {issue.Message}"));
+        }
+        if(options.References) return;
         if(options.Check && report.Warnings.Count==0) Line("未触发已知提取警告，不能保证所有 Word 对象均已覆盖。");
         if(options.Check || options.Stat) return;
         Line("--- "+Clean(report.Before.Name));
@@ -41,6 +50,13 @@ internal static class AgentText
 
     private static IEnumerable<string> Side(ChangeRecord c,bool old)
     {
+        if((old?c.BeforeBookmark:c.AfterBookmark) is {} bookmark)
+            yield return $"书签 {bookmark.Name} @{bookmark.Offset} {bookmark.Preview}";
+        if(c.Numbers is {} nums)
+        {
+            var values=old?nums.Before:nums.After;
+            if(values.Length>0) yield return "数值 "+string.Join(" · ",values);
+        }
         var info=old?c.BeforeInfo:c.AfterInfo;
         var other=old?c.AfterInfo:c.BeforeInfo;
         var parts=old?c.BeforeParts:c.AfterParts;

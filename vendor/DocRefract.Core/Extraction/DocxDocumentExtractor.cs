@@ -111,6 +111,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
                 SourceHash = ExtractionUtilities.ComputeSha256(path),
                 Extractor = "openxml-3.5.1",
                 Nodes = nodes.Items,
+                Bookmarks = ReadBookmarks(body,images),
                 Warnings = warnings.ToArray(),
             };
         }
@@ -179,6 +180,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
                 case W.Paragraph paragraph:
                     paragraphIndex++;
                     var paragraphAnchor = $"{prefix}/p[{paragraphIndex:D4}]";
+                    if (relationshipOwner is MainDocumentPart) images.Paragraphs[paragraph]=paragraphAnchor;
                     nodes.Add(CreateParagraphNode(paragraph, paragraphAnchor, paragraphKind, styleMap, relationshipOwner, images));
                     ExtractImageOccurrences(
                         relationshipOwner,
@@ -969,6 +971,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
 
         public ISet<string> Warnings { get; } = warnings;
         public ObjectIndex Objects { get; } = new(main);
+        public Dictionary<W.Paragraph,string> Paragraphs { get; } = new();
 
         public IDictionary<Uri, string> Hashes { get; } = new Dictionary<Uri, string>();
 
