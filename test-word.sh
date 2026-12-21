@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+tool=${1:-dist/linux-x64/docx-diff}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/word/_rels" "$tmp/word/media"
+unzip -qo examples/before.docx -d "$tmp"
+cd "$tmp"
+sed -i 's|</Types>|<Default Extension="png" ContentType="image/png"/><Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/></Types>|' '[Content_Types].xml'
+sed -i 's|</Relationships>|<Relationship Id="img" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/plot.png"/><Relationship Id="ext" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/></Relationships>|' word/_rels/document.xml.rels
+w=http://schemas.openxmlformats.org/wordprocessingml/2006/main
+cat > word/commentsExtended.xml <<'XML'
+<w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w15:commentEx w15:paraId="00000011"/><w15:commentEx w15:paraId="00000022" w15:paraIdParent="00000011"/></w15:commentsEx>
+XML
+row(){
+  echo '<w:tr>'
+  for value in "$@"; do
+    echo "<w:tc><w:p><w:r><w:t>$value</w:t></w:r></w:p></w:tc>"
+  done
+  echo '</w:tr>'
+}
+for version in old new; do
+  if [[ $version == old ]]; then
+    style=''; math='<m:f><m:num><m:r><m:t>x</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f>'
+    num=1; rec=123; reply=''; rev='<w:r><w:t>待确认</w:t></w:r>'
+    png='iVBORw0KGgoAAAANSUhEUgAAAPAAAABoCAIAAABAAurrAAACBUlEQVR4nO3csY1UURQFwYmAgJGWCBD+GqSyaSEkDDIYa1ac25TU/n+6p+z/+PX7j5Tp8c9fIL0woJUKaKUCWqmAViqglQpopQJaqYBWKqCVCmilAlqpgFYqoJUKaKUCWqmAViqglQpopQJaqYBWKqCVCmilAlqpgNYn9u394+U9/yLQ+sSAViqglQpopQJaqYBWKqCVCui5A+nWXkADndoLaKBTewENdGovoIFO7QU00Km9gAY6tRfQQKf2Ahro1F5AA53aC2igU3sBnQK9dh+g5w50q7X7AD13oFut3QfouQPdau0+QM8d6FZr9wF67kC3WrsP0HMHutXafYCeO9Ct1u4D9NyBbrV2H6DnDnSrtfsAPXegW63dB+i5A91q7T5Azx3oVmv3AXruQM/78uPryyvdB+i5AwF96z1AAw000ECvvgdooIEGGujV9wAN9P8E2oGAvvUeoIFO7QU00Km9gAY6tRfQQKf2Ahro1F5AA53aC2igU3sBDXRqL6CBTu0FNNCpvYAGOrUX0ECn9gIa6NReQAOd2gtooFN7AQ10ai+ggU7tBTTQqb2ABjq1F9BAp/YCGujUXkADndoLaKBTewENdGovoIFO7QU00Km9gAY6tRfQQKf2Ahro1F5AA53aC2igU3s93r7/lDId+4O/9DyglQpopQJaqYBWKqCVCmil+gsV2+24eK/08QAAAABJRU5ErkJggg=='
+  else
+    style='<w:rPr><w:b/><w:i/><w:vertAlign w:val="subscript"/></w:rPr>'
+    math='<m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup>'
+    num=2; rec=456
+    reply='<w:comment w:id="1" w:author="王" w:date="2026-10-02T10:00:00Z"><w:p w14:paraId="00000022"><w:r><w:t>已核对</w:t></w:r></w:p></w:comment>'
+    rev='<w:del w:id="4" w:author="陈" w:date="2026-10-02T12:00:00Z"><w:r><w:delText>待确认</w:delText></w:r></w:del><w:ins w:id="5" w:author="陈"><w:r><w:t>已确认</w:t></w:r></w:ins>'
+    png='iVBORw0KGgoAAAANSUhEUgAAAPAAAABoCAIAAABAAurrAAACEklEQVR4nO3csWmcURBG0a3ABRvkCoRzB2pFbQmDA3XwHMzCzrscuPnOvu/E/+Pr7z8p0+PlF0hPDGilAlqpgFYqoJUKaKUCWqmAViqglQpopQJaqYAe9eP3z6f38j91dUCPAnpbQI8CeltAjwJ6W0CPAnpbQI8CeltAjwJ6W0CPAnpbQI8CeltAjwJ6W0CPAnpbQI8CeltAjwJ6W0CPAvrcrz+fT+/8i0CPAvoc0JcF9DmgLwvoc0BfFtDngL4soM8BfVlAnwP6soA+B/S6BzoH9La9gAY6tRfQQKf2Ahro1F5AA53aC2igU3sBDXRqL6CBTu0FNNCpvYAGOrUX0ECn9gI6BXrb+wC97oGAvuseoIEGGmigt94DNNBAAw301nuABhpooIHeeg/QQAMNNNBb7wEaaKCBBnrrPUADDTTQQG+9B2iggQYa6K33AA000EADvfUeoIEGGmigt97zH9AeCOi77gEa6NReQAOd2gtooFN7AQ10ai+ggU7tBTTQqb2ABjq1F9BAp/YCGujUXkADndoLaKBTewENdGovoIFO7QU00Km9gAY6tRfQQKf2Ahro1F5AA53aC2igU3sBDXRqL6CBTu0FNNCpvYAGOrUX0ECn9gIa6NReQAOd2gtooFN7AQ10ai+ggU7tBTTQqb2ABjq11+Pt/UPKdNkX/KVzQCsV0EoFtFIBrVRAKxXQSvUNOofj6YSAl+kAAAAASUVORK5CYII='
+  fi
+  echo "$png" | base64 -d > word/media/plot.png
+  cat > word/comments.xml <<XML
+<w:comments xmlns:w="$w" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">
+<w:comment w:id="0" w:author="李"><w:p w14:paraId="00000011"><w:r><w:t>请核对</w:t></w:r></w:p></w:comment>$reply</w:comments>
+XML
+  cat > word/document.xml <<XML
+<w:document xmlns:w="$w" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:body>
+<w:p><w:r><w:t>H</w:t></w:r><w:r>$style<w:t>2</w:t></w:r><w:r><w:t>O</w:t></w:r></w:p>
+<w:p><m:oMath>$math</m:oMath></w:p>
+<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ADDIN ZOTERO_ITEM CSL_CITATION </w:instrText></w:r><w:r><w:instrText>{"citationItems":[{"id":42}]}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>[$num]</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>
+<w:p><w:fldSimple w:instr="ADDIN EN.CITE &lt;EndNote&gt;&lt;Cite&gt;&lt;RecNum&gt;$rec&lt;/RecNum&gt;&lt;/Cite&gt;&lt;/EndNote&gt;"><w:r><w:t>[9]</w:t></w:r></w:fldSimple></w:p>
+<w:p><w:r><w:drawing><a:blip r:embed="img"/></w:drawing></w:r></w:p>
+<w:tbl><w:tblPr/><w:tblGrid/>
+XML
+  if [[ $version == old ]]; then
+    { row 项目 数值; row 甲 11; row 乙 22; } >> word/document.xml
+  else
+    { row 项目 单位 数值; row 甲 米 11; row 乙 米 22; } >> word/document.xml
+  fi
+  echo '</w:tbl><w:tbl><w:tblPr/><w:tblGrid/>' >> word/document.xml
+  row A 1 >> word/document.xml
+  if [[ $version == new ]]; then row B 2 >> word/document.xml; fi
+  row C 3 >> word/document.xml
+  cat >> word/document.xml <<XML
+</w:tbl><w:p><w:commentRangeStart w:id="0"/><w:r><w:t>结果</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r>$rev</w:p></w:body></w:document>
+XML
+  zip -qDr "$version.docx" word _rels docProps customXml '[Content_Types].xml'
+done
+cd - >/dev/null
+run(){
+  local rc=0
+  "$tool" "$tmp/$1.docx" "$tmp/$2.docx" --out "$tmp/report" --json > "$tmp/result" || rc=$?
+  test "$rc" = 1
+  jq -c '.changes[]|[.category,.operation,.beforeAnchor,.afterAnchor,.afterInfo.table,.citationChange]' "$tmp/result"
+}
+run old new
+if [[ ${2:-} == --example ]]; then
+  mkdir -p examples/word
+  cp "$tmp/report/"* examples/word/
+  mkdir -p .tools/word-test
+  cp "$tmp/"*.docx .tools/word-test/
+fi
+check(){ jq -e "any(.changes[];$1)" "$tmp/result" >/dev/null || { echo "$1"; exit 1; }; }
+check '.afterInfo.formatting[0].text=="2" and .afterInfo.formatting[0].start==1'
+check '.beforeInfo.equations[0]=="frac(x, 2)" and .afterInfo.equations[0]=="(x)^(2)"'
+check '.citationChange=="reference" and .beforeText==.afterText'
+check '.citationChange=="display"'
+check '.afterInfo.table=="column" and (.afterAnchor|endswith("c[0002]"))'
+check '.afterInfo.table=="row" and (.afterAnchor|endswith("r[0002]"))'
+check '.afterInfo.comment.parentId=="0"'
+check '.afterInfo.comment.quote=="结果"'
+check '.afterInfo.table=="column" and (.cellChanges|length)==6'
+check '.afterInfo.revisions[0].text=="待确认"'
+grep -q '<mark>2</mark>' "$tmp/report/index.html"
+test "$(grep -o 'data:image/png' "$tmp/report/index.html" | wc -l)" = 2
+run new old
+check '.beforeInfo.table=="column"'
+check '.beforeInfo.table=="row"'
+"$tool" "$tmp/new.docx" "$tmp/new.docx" --json | jq -e '.summary.total==0'
+# Same visible glyphs, different matrix dimensions. Repeated text after collapsed spaces.
+for name in horizontal vertical; do
+  mid=""
+  property=""
+  if [[ $name == vertical ]]; then
+    mid="</m:mr><m:mr>"
+    property='<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
+  fi
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>
+<w:p><m:oMath><m:m><m:mr><m:e><m:r><m:t>1</m:t></m:r></m:e>$mid<m:e><m:r><m:t>2</m:t></m:r></m:e></m:mr></m:m></m:oMath></w:p>
+<w:p><w:r><w:t xml:space="preserve">2   </w:t></w:r><w:r>$property<w:t>2</w:t></w:r></w:p>
+</w:body></w:document>
+XML
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+run horizontal vertical
+check '.beforeInfo.equations[0]=="matrix[[1, 2]]" and .afterInfo.equations[0]=="matrix[[1]; [2]]"'
+check '.afterInfo.formatting[0].start==2 and .afterInfo.formatting[0].style=="上标"'
+# Rewording moves the superscript. Only a changed superscript is a format change.
+sup='<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
+for name in short long plain; do
+  text='面积为 5 m'; property=$sup
+  if [[ $name != short ]]; then text='测得面积约为 5 m'; fi
+  if [[ $name == plain ]]; then property=''; fi
+  echo "<w:document xmlns:w=\"$w\"><w:body><w:p><w:r><w:t>$text</w:t></w:r><w:r>$property<w:t>2</w:t></w:r></w:p></w:body></w:document>" > "$tmp/word/document.xml"
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+run short long
+jq -e '[.changes[].category]==["content"]' "$tmp/result" >/dev/null
+run short plain
+check '.category=="format"'
+# Splitting out a space must not change the format. Moving emphasis between
+# identical digits must be detected even if the surrounding sentence was edited.
+for name in joined split first second revised; do
+  a=$sup; b=''; suffix='。'
+  case "$name" in
+    joined) lead='<w:r><w:t>the area</w:t></w:r>' ;;
+    split) lead='<w:r><w:t>the</w:t></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>area</w:t></w:r>' ;;
+    *) lead='<w:r><w:t>面积</w:t></w:r>' ;;
+  esac
+  if [[ $name == second || $name == revised ]]; then a=''; b=$sup; fi
+  if [[ $name == revised ]]; then suffix='，已核对。'; fi
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w"><w:body><w:p>$lead<w:r>$a<w:t>2</w:t></w:r><w:r><w:t>及</w:t></w:r><w:r>$b<w:t>2</w:t></w:r><w:r><w:t>$suffix</w:t></w:r></w:p></w:body></w:document>
+XML
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+"$tool" "$tmp/joined.docx" "$tmp/split.docx" --json | jq -e '.summary.total==0'
+run first second
+jq -e '[.changes[].category]==["format"]' "$tmp/result"
+run first revised
+jq -e '[.changes[].category]==["content","format"]' "$tmp/result"
+grep -q '第 5 位' "$tmp/report/index.html"
+# Replacing text within an otherwise identical bold run isn't a style edit.
+for name in apple peach; do
+  echo "<w:document xmlns:w=\"$w\"><w:body><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>$name</w:t></w:r></w:p></w:body></w:document>" > "$tmp/word/document.xml"
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+done
+run apple peach
+jq -e '[.changes[].category]==["content"]' "$tmp/result"

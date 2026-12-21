@@ -1,0 +1,107 @@
+using System.Text;
+using DocRefract.Core.Model;
+
+static partial class Review
+{
+    static (string,string) FormatComparison(ChangeRecord change)
+    {
+        var text = change.BeforeText ?? "";
+        var a = change.BeforeInfo?.Formatting ?? [];
+        var b = change.AfterInfo?.Formatting ?? [];
+        var points = a.Concat(b).SelectMany(r=>new[]{r.Start,r.Start+r.Length})
+            .Append(0).Append(text.Length).Where(i=>i<=text.Length).Distinct().Order().ToArray();
+        var left = new StringBuilder();
+        var right = new StringBuilder();
+        int x=0,y=0;
+        static string Style(List<FormatRange> list,ref int i,int at)
+        {
+            while (i<list.Count && list[i].Start+list[i].Length<=at) i++;
+            return i<list.Count && list[i].Start<=at ? list[i].Style : "默认";
+        }
+        for (int i=1;i<points.Length;i++)
+        {
+            int start=points[i-1];
+            var old=Style(a,ref x,start);
+            var next=Style(b,ref y,start);
+            var part=E(text[start..points[i]]);
+            left.Append(old==next ? part : $"<mark>{part}</mark><span class='tag'>{E(old)}</span>");
+            right.Append(old==next ? part : $"<mark>{part}</mark><span class='tag'>{E(next)}</span>");
+        }
+        return (left.ToString(),right.ToString());
+    }
+
+    static string Notes(WordInfo? info,WordInfo? other,bool original,bool mixed)
+    {
+        if (info==null) return "";
+        var notes=new StringBuilder();
+        void Note(string value) => notes.Append("<span class='note'>").Append(E(value)).Append("</span>");
+        if (mixed)
+        {
+            // List only fragments the other side lacks, one note per style.
+            var rest=(other?.Formatting??[]).Select(f=>(f.Text,f.Style)).ToList();
+            foreach(var style in info.Formatting.Where(f=>!rest.Remove((f.Text,f.Style))).GroupBy(f=>f.Style))
+                Note(style.Key+string.Concat(style.Select(f=>$"「{f.Text}」")));
+        }
+        for(int i=0;i<info.Equations.Count;i++)
+        {
+            var eq=info.Equations[i];
+            var opposite=other?.Equations.ElementAtOrDefault(i) ?? "";
+            var marked=original ? Highlight(eq,opposite).Item1 : Highlight(opposite,eq).Item2;
+            notes.Append($"<span class='note'>公式 {i+1}　{marked}</span>");
+        }
+        foreach(var c in info.Citations) Note($"{c.Source}　{c.Display}　{c.Key}");
+        foreach(var r in info.Revisions)
+        {
+            var action=r.Kind switch{
+                "ins"=>"插入","del"=>"删除","moveFrom"=>"移出","moveTo"=>"移入",
+                "rPrChange"=>"字符格式","pPrChange"=>"段落格式",_=>r.Kind};
+            Note($"{action}　{r.Author}　{r.Date}　{r.Text}");
+        }
+        if(info.Comment is {} comment)
+        {
+            Note($"批注 #{comment.Id}　{comment.Author}　{comment.Date}"+
+                (comment.ParentId!=null ? $"　回复 #{comment.ParentId}" : ""));
+            if(comment.Quote!="") Note($"对应原文　{comment.Quote}");
+        }
+        var table=info.Table switch {"row"=>"表格行","column"=>"表格列","cell"=>"单元格","table"=>"表格",_=>null};
+        if(table!=null) Note(table);
+        return notes.ToString();
+    }
+
+    static IEnumerable<string> Topics(ChangeRecord change)
+    {
+        var a=change.BeforeInfo;
+        var b=change.AfterInfo;
+        if (!(a?.Equations??[]).SequenceEqual(b?.Equations??[])) yield return "公式";
+        if (change.CitationChange!=null) yield return "引用";
+        if (!(a?.Revisions??[]).SequenceEqual(b?.Revisions??[])) yield return "修订";
+        if (a?.Comment!=null || b?.Comment!=null) yield return "批注";
+        if (a?.Table!=null || b?.Table!=null || (change.BeforeAnchor??change.AfterAnchor)?.Contains("/t[")==true)
+            yield return "表格";
+    }
+
+    static string CellList(List<ChangeRecord> cells,bool original,Preview preview)
+    {
+        var html=new StringBuilder();
+        // The heading names the table and the changed row or column, so label cells by the other index only.
+        bool Shared(string axis) => cells.Select(c=>original?c.BeforeAnchor:c.AfterAnchor).OfType<string>()
+            .Select(a=>System.Text.RegularExpressions.Regex.Match(a,$@"/{axis}\[\d+\]").Value)
+            .Where(v=>v!="").Distinct().Count()==1;
+        var common=Shared("r") ? "r" : Shared("c") ? "c" : null;
+        foreach(var c in cells)
+        {
+            var anchor=original?c.BeforeAnchor:c.AfterAnchor;
+            if(anchor==null) continue;
+            var info=original?c.BeforeInfo:c.AfterInfo;
+            if(info?.Table!=null) continue;
+            var text=E(original?c.BeforeText:c.AfterText);
+            var image=preview.Image(original?c.BeforeImage:c.AfterImage,original?c.BeforeMediaHash:c.AfterMediaHash);
+            var row=anchor.IndexOf("/r[",StringComparison.Ordinal);
+            var place=row<0 ? anchor : anchor[(row+1)..].Replace("/p[0001]","");
+            if(common!=null && place.Contains('/'))
+                place=string.Join("/",place.Split('/').Where((part,i)=>i>1 || !part.StartsWith(common+"[",StringComparison.Ordinal)));
+            html.Append($"<span class='cell'><span>{E(Location(place))}</span>{text}{image}{Notes(info,null,original,true)}</span>");
+        }
+        return html.ToString();
+    }
+}

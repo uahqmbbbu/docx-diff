@@ -1,0 +1,23 @@
+namespace DocRefract.Core.Model;
+
+public sealed record FormatRange(int Start, int Length, string Text, string Style);
+public sealed record Citation(string Source, string Key, string Display);
+public sealed record Revision(string Kind, string Author, string Date, string Text);
+public sealed record CommentInfo(string Id, string Author, string Date, string Quote, string? ParentId);
+
+public sealed record WordInfo
+{
+    public List<FormatRange> Formatting { get; } = [];
+    public List<string> Equations { get; } = [];
+    public List<Citation> Citations { get; } = [];
+    public List<Revision> Revisions { get; } = [];
+    public CommentInfo? Comment { get; set; }
+    public string? Table { get; set; }
+    public string? StyleDescription { get; set; }
+
+    internal bool SameMarkup(WordInfo? other) =>
+        Equations.SequenceEqual(other?.Equations ?? []) &&
+        Citations.SequenceEqual(other?.Citations ?? []) &&
+        Revisions.SequenceEqual(other?.Revisions ?? []) &&
+        Comment == other?.Comment && Table == other?.Table;
+}

@@ -1,0 +1,14 @@
+.tools/
+bin/
+obj/
+dist/
+__pycache__/
+docrefract
+report/
+testdata/paper-history/
+/prototypes/
+/改动报告.*
+/examples/*
+*.docx
+!/examples/before.docx
+!/examples/after.docx

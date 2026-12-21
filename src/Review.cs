@@ -1,0 +1,234 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using DocRefract.Core.Model;
+
+static partial class Review
+{
+    static string E(string? s) => WebUtility.HtmlEncode(s) ?? "";
+
+    // "body/t[0002]/r[0001]/c[0003]" reads as 表格 2 第 1 行 第 3 列. The body itself goes unnamed.
+    static string Location(string? anchor)
+    {
+        if (anchor == null) return "—";
+        var parts = Regex.Matches(anchor, @"([a-z]+)(?:\[(\d+)\])?").Select(match =>
+        {
+            var number = match.Groups[2].Success ? int.Parse(match.Groups[2].Value).ToString() : "";
+            return match.Groups[1].Value switch
+            {
+                "p" => $"第 {number} 段", "r" => $"第 {number} 行", "c" => $"第 {number} 列",
+                "body" => "", "t" => $"表格 {number}", "image" => $"图片 {number}", "comment" => $"批注 {number}",
+                "footnote" => $"脚注 {number}", "endnote" => $"尾注 {number}",
+                "header" => $"页眉 {number}", "footer" => $"页脚 {number}",
+                var other => $"{other} {number}"
+            };
+        }).Where(part => part != "").Select(part => part.Trim()).ToArray();
+        return parts.Length == 0 ? "正文" : string.Join(" ", parts);
+    }
+
+    static string Warning(string text) => text switch
+    {
+        "External relationships were detected and were not fetched." => "文档含外部链接，未访问其内容",
+        "External image relationships were detected and were not fetched." => "文档含外部链接的图片，未下载",
+        "Tracked changes were detected; extracted text reflects the package's current markup." =>
+            "文档含修订标记，文字按当前标记状态提取",
+        _ => text
+    };
+
+    public static string Render(DiffReport report, string template, Preview original, Preview modified)
+    {
+        var categories = new Dictionary<ChangeCategory,string> {
+            [ChangeCategory.Content]="文字", [ChangeCategory.Format]="格式",
+            [ChangeCategory.Structure]="结构", [ChangeCategory.Layout]="布局",
+            [ChangeCategory.Media]="媒体", [ChangeCategory.Visual]="视觉"
+        };
+        static string Locations(DocumentNode[]? parts, string? anchor) =>
+            parts == null ? Location(anchor) : string.Join("、",parts.Select(n=>Location(n.Anchor)));
+        static string Styles(DocumentNode[]? parts, string? style) =>
+            parts == null ? E(style) : string.Join("<br>",parts.Select(n=>E(n.Style)));
+        var cards = new StringBuilder();
+        var kinds = new Dictionary<ChangeCategory,int>();
+        var topics = new Dictionary<string,int>();
+        var visible = ReviewGroups(report).ToList();
+        foreach (var (group,twin) in visible)
+        {
+            var change=group[0];
+            // XML 1.0 disallows U+001E, so it cannot collide with a Word line break.
+            static string Content(DocumentNode[]? parts, string? text) => parts == null
+                ? text ?? "" : string.Join("\u001e", parts.Select(p => p.Text));
+            var (oldText, newText) = Highlight(Content(change.BeforeParts,change.BeforeText),
+                Content(change.AfterParts,change.AfterText));
+            if (change.Category == ChangeCategory.Format && change.BeforeText == change.AfterText)
+                (oldText,newText) = FormatComparison(change);
+            // Presentation-only cards repeat the paragraph as context, so the page may shorten it.
+            bool context = change.Category is ChangeCategory.Format or ChangeCategory.Layout
+                && change.CellChanges == null && oldText == newText && oldText != "";
+            var lead = context ? $"<p class=\"lead\">{oldText}</p>" : "";
+            if (context) oldText = newText = "";
+            var tags = Topics(change).ToArray();
+            foreach(var tag in tags) topics[tag]=topics.GetValueOrDefault(tag)+1;
+            List<ChangeCategory> shown = [change.Category];
+            if (twin != null) shown.Add(twin.Category);
+            foreach(var kind in shown) kinds[kind]=kinds.GetValueOrDefault(kind)+1;
+            bool mixed = change.BeforeText!=change.AfterText;
+            oldText += Notes(change.BeforeInfo,change.AfterInfo,true,mixed);
+            newText += Notes(change.AfterInfo,change.BeforeInfo,false,mixed);
+            if (change.CellChanges is {} cells)
+            {
+                oldText=CellList(cells,true,original);
+                newText=CellList(cells,false,modified);
+            }
+            oldText+=StyleNote(change,true);
+            newText+=StyleNote(change,false);
+            if (mixed && twin?.Category==ChangeCategory.Format &&
+                (change.BeforeInfo?.Formatting??[]).Select(f=>(f.Text,f.Style)).SequenceEqual(
+                    (change.AfterInfo?.Formatting??[]).Select(f=>(f.Text,f.Style))) &&
+                !(change.BeforeInfo?.Formatting??[]).SequenceEqual(change.AfterInfo?.Formatting??[]) &&
+                change.BeforeInfo?.StyleDescription==change.AfterInfo?.StyleDescription)
+            {
+                static string Positions(WordInfo? info) => string.Concat((info?.Formatting??[]).Select(f=>
+                    $"<span class='note'>{E(f.Style)}「{E(f.Text)}」 · 第 {f.Start+1} 位</span>"));
+                oldText+=Positions(change.BeforeInfo);
+                newText+=Positions(change.AfterInfo);
+            }
+            if (HiddenStyleChange(twin ?? change))
+                newText+="<span class='note'>样式定义有变化，涉及的属性未在此列出</span>";
+            oldText += original.Image(change.BeforeImage,change.BeforeMediaHash);
+            newText += modified.Image(change.AfterImage,change.AfterMediaHash);
+            // A whole column is anchored at its first cell, so its heading skips the row.
+            string? Place(string? anchor) => anchor != null && (change.BeforeInfo ?? change.AfterInfo)?.Table == "column"
+                ? Regex.Replace(anchor, @"/r\[\d+\](?=/c\[\d+\]$)", "") : anchor;
+            var left = E(Locations(change.BeforeParts,Place(change.BeforeAnchor)));
+            var right = E(Locations(change.AfterParts,Place(change.AfterAnchor)));
+            var operation = change.Operation switch {
+                ChangeOperation.Split => $"拆段 · 1 → {change.AfterParts!.Length}",
+                ChangeOperation.Merge => $"合段 · {change.BeforeParts!.Length} → 1",
+                ChangeOperation.Move => change.BeforeText == change.AfterText ? "移动" : "移动并改写",
+                ChangeOperation.Insert => "新增", ChangeOperation.Delete => "删除", _ => "修改"
+            };
+            operation += (change.BeforeInfo ?? change.AfterInfo)?.Table switch
+            {
+                "row" => "行", "column" => "列", "cell" => "单元格", _ => ""
+            };
+            if(group.Count>1) operation+=$" · 同类 {group.Count} 处";
+            var remark = change.CitationChange switch {
+                "display"=>"仅显示值变化","reference"=>"文献或定位信息变化",
+                "unknown"=>"标识未解析",_=>""};
+            if (change.Confidence < 1) remark += (remark=="" ? "" : "，") +
+                $"推测，文字相似度 {(change.Confidence*100).ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)}%";
+            if (remark != "") remark = $"<small class=\"remark\">{remark}</small>";
+            if (change.BeforeParts != null)
+            {
+                oldText = oldText.Replace("\u001e","<span class='break'>¶</span>\n");
+                newText = newText.Replace("\u001e","<span class='break'>¶</span>\n");
+            }
+            // A picture and its size are separate records. Only the size record holds the raw geometry.
+            var raw = change.Category == ChangeCategory.Media && twin != null ? twin : change;
+            var detail = raw.BeforeStyle == raw.AfterStyle && raw.BeforeParts == null ? "" :
+                $"<details class='raw'><summary>原始样式数据</summary><div><code>{Styles(raw.BeforeParts,raw.BeforeStyle)}</code><code>{Styles(raw.AfterParts,raw.AfterStyle)}</code></div></details>";
+            bool moved = change.BeforeAnchor != null && change.AfterAnchor != null && left != right;
+            var location = change.BeforeAnchor == null ? right : moved ? $"{left} → {right}" : left;
+            var badges = string.Concat(shown.Select(k=>$"<span class=\"kind\" data-c=\"{k}\">{categories[k]}</span>"));
+            var labels = string.Concat(tags.Select(t=>$"<span class=\"topic\">{t}</span>"));
+            var ids = $"<a href=\"#{E(change.Id)}\" title=\"本条链接，编号对应 diff.json\">{E(change.Id)}</a>";
+            if (twin != null) ids += $"<a id=\"{E(twin.Id)}\" href=\"#{E(twin.Id)}\" title=\"同一处的另一条记录，已合并显示\">{E(twin.Id)}</a>";
+            var style = (moved ? " moved" : "") + (context ? " context" : "");
+            cards.Append($"""
+                <article id="{E(change.Id)}" class="{style.Trim()}" data-kind="{string.Join(" ",shown.Select(k=>k.ToString()).Concat(tags))}" data-op="{change.Operation}">
+                  <header><h2>{location}</h2><div class="what">{badges}<span class="op">{operation}</span>{labels}{remark}</div>
+                    <span class="ids">{ids}</span><label class="seen"><input type="checkbox">已看</label></header>
+                  <div class="body">{lead}<div class="pair"><section class="old"><small>{left}</small><b aria-label="原稿">-</b><p>{oldText}</p></section>
+                  <section class="new"><small>{right}</small><b aria-label="改稿">+</b><p>{newText}</p></section></div>
+                  <div class="more">{Targets(group)}{detail}</div></div>
+                </article>
+                """);
+        }
+        static string Chip(string key, string label, int count) =>
+            $"<button type=\"button\" data-filter=\"{key}\" aria-pressed=\"false\">{label}<span>{count}</span></button>";
+        var filters = string.Concat(kinds.OrderBy(k=>k.Key).Select(k=>Chip(k.Key.ToString(),categories[k.Key],k.Value)));
+        if (topics.Count > 0) filters += "<i></i>" + string.Concat(topics.Select(t=>Chip(t.Key,t.Key,t.Value)));
+        var warning = string.Concat(report.Warnings.Select(w => $"<li>{E(Warning(w))}</li>"));
+        bool sameName=string.Equals(report.Before.Name,report.After.Name,StringComparison.OrdinalIgnoreCase);
+        string FileLabel(SourceDescriptor file,string side) => sameName
+            ? $"{side} · {E(file.Name)} · {E(file.Sha256[..8])}" : E(file.Name);
+        // Substitute template tokens once, even when document text contains a token.
+        return Regex.Replace(template, @"@@\w+@@", m => m.Value switch {
+            "@@BEFORE@@" => FileLabel(report.Before,"原稿"), "@@AFTER@@" => FileLabel(report.After,"改稿"),
+            "@@COUNT@@" => visible.Count.ToString(),
+            "@@TITLE@@" => visible.Count == 0 ? "未发现差异" : $"{visible.Count} 处改动",
+            "@@NOTE@@" => visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
+                visible.Count == report.Changes.Count ? "" : $"由 {report.Changes.Count} 条记录合并而来。",
+            "@@OPTIONS@@" => filters, "@@CARDS@@" => cards.ToString(),
+            "@@WARN@@" => warning, _ => m.Value
+        });
+    }
+
+    // Align Latin words and individual CJK characters. Bound memory for long paragraphs.
+    static (string,string) Highlight(string a, string b)
+    {
+        if (a == b) return (E(a), E(b));
+        static string[] Split(string s) => Regex.Matches(s, @"[a-zA-Z0-9_]+|\s+|[\uD800-\uDBFF][\uDC00-\uDFFF]|.")
+            .Select(m => m.Value).ToArray();
+        var x = Split(a);
+        var y = Split(b);
+        int start = 0, endX = x.Length, endY = y.Length;
+        while (start < Math.Min(endX,endY) && x[start] == y[start]) start++;
+        while (endX > start && endY > start && x[endX-1] == y[endY-1]) { endX--; endY--; }
+        string Slice(string[] tokens, int from, int to) => E(string.Concat(tokens[from..to]));
+        static string Wrap(string tag, string html) => html=="" ? "" : $"<{tag}>{html}</{tag}>";
+        var prefix = Slice(x, 0, start);
+        var suffix = Slice(x, endX, x.Length);
+        int n = endX-start, m = endY-start;
+        if ((long)(n+1)*(m+1) > 500000 || n*m == 0)
+            return (prefix+Wrap("del",Slice(x,start,endX))+suffix,
+                    prefix+Wrap("ins",Slice(y,start,endY))+suffix);
+        var lengths = new int[n+1,m+1];
+        for (int i=n-1; i>=0; --i)
+            for (int j=m-1; j>=0; --j)
+                lengths[i,j] = x[start+i] == y[start+j] ? 1+lengths[i+1,j+1]
+                    : Math.Max(lengths[i+1,j], lengths[i,j+1]);
+        var left = new Marks("del");
+        var right = new Marks("ins");
+        int u=0, v=0;
+        while (u<n || v<m)
+        {
+            if (u<n && v<m && x[start+u] == y[start+v])
+            {
+                left.Add(x[start+u++],false);
+                right.Add(y[start+v++],false);
+            }
+            else if (v==m || (u<n && lengths[u+1,v]>=lengths[u,v+1])) left.Add(x[start+u++],true);
+            else right.Add(y[start+v++],true);
+        }
+        return (prefix+left+suffix, prefix+right+suffix);
+    }
+
+    // One mark per run of changed tokens. White space between two changed words joins the run,
+    // so a rewritten phrase reads as one block.
+    sealed class Marks(string tag)
+    {
+        private readonly StringBuilder html=new(), run=new(), gap=new();
+        public void Add(string token, bool changed)
+        {
+            if (changed)
+            {
+                run.Append(gap).Append(token);
+                gap.Clear();
+            }
+            else if (run.Length>0 && string.IsNullOrWhiteSpace(token)) gap.Append(token);
+            else
+            {
+                Close();
+                html.Append(E(token));
+            }
+        }
+        private void Close()
+        {
+            if (run.Length>0) html.Append($"<{tag}>{E(run.ToString())}</{tag}>");
+            html.Append(E(gap.ToString()));
+            run.Clear();
+            gap.Clear();
+        }
+        public override string ToString() { Close(); return html.ToString(); }
+    }
+}
