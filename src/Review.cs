@@ -80,16 +80,16 @@ static partial class Review
             }
             oldText+=StyleNote(change,true);
             newText+=StyleNote(change,false);
-            if (mixed && twin?.Category==ChangeCategory.Format &&
-                (change.BeforeInfo?.Formatting??[]).Select(f=>(f.Text,f.Style)).SequenceEqual(
-                    (change.AfterInfo?.Formatting??[]).Select(f=>(f.Text,f.Style))) &&
-                !(change.BeforeInfo?.Formatting??[]).SequenceEqual(change.AfterInfo?.Formatting??[]) &&
-                change.BeforeInfo?.StyleDescription==change.AfterInfo?.StyleDescription)
+            if (mixed && twin?.Category==ChangeCategory.Format)
             {
-                static string Positions(WordInfo? info) => string.Concat((info?.Formatting??[]).Select(f=>
-                    $"<span class='note'>{E(f.Style)}「{E(f.Text)}」 · 第 {f.Start+1} 位</span>"));
-                oldText+=Positions(change.BeforeInfo);
-                newText+=Positions(change.AfterInfo);
+                var ranges=DocRefract.Core.Diff.StyleSignature.MovedRanges(
+                    change.BeforeText??"",change.AfterText??"",
+                    change.BeforeInfo?.Formatting??[],change.AfterInfo?.Formatting??[]);
+                foreach(var (from,to) in ranges)
+                {
+                    oldText+=Position(change.BeforeText!,from);
+                    newText+=Position(change.AfterText!,to);
+                }
             }
             if (HiddenStyleChange(twin ?? change))
                 newText+="<span class='note'>样式定义有变化，涉及的属性未在此列出</span>";

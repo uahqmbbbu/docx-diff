@@ -3,6 +3,16 @@ using DocRefract.Core.Model;
 
 static partial class Review
 {
+    static string Position(string text,FormatRange range)
+    {
+        int start=Math.Max(0,range.Start-10),end=range.Start+range.Length;
+        int stop=Math.Min(text.Length,end+10);
+        if(start>0 && char.IsLowSurrogate(text[start])) start--;
+        if(stop<text.Length && char.IsLowSurrogate(text[stop])) stop++;
+        var context=E(text[start..range.Start])+"<mark>"+E(range.Text)+"</mark>"+E(text[end..stop]);
+        return $"<span class='note'>{E(range.Style)} · 第 {range.Start+1} 位　{context}</span>";
+    }
+
     static (string,string) FormatComparison(ChangeRecord change)
     {
         var text = change.BeforeText ?? "";

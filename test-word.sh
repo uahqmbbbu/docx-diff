@@ -153,3 +153,40 @@ for name in apple peach; do
 done
 run apple peach
 jq -e '[.changes[].category]==["content"]' "$tmp/result"
+
+# Both ends and the middle change. Formatting can follow an occurrence, move
+# to the other one, or shift because an extra unformatted occurrence was added.
+repeat_case(){
+  local name=$1 lead=$2 middle=$3 tail=$4 left=$5 right=$6
+  cat > "$tmp/word/document.xml" <<XML
+<w:document xmlns:w="$w"><w:body><w:p>
+<w:r><w:t>$lead</w:t></w:r><w:r>$left<w:t>2</w:t></w:r>
+<w:r><w:t>$middle</w:t></w:r><w:r>$right<w:t>2</w:t></w:r>
+<w:r><w:t>$tail</w:t></w:r>
+</w:p></w:body></w:document>
+XML
+  (cd "$tmp" && cp old.docx "$name.docx" && zip -q "$name.docx" word/document.xml)
+}
+repeat_case initial '原始面积 A=' '，对照面积 B=' '。' "$sup" ''
+repeat_case shifted '修订后面积 A=' '；重新测量面积 B=' '，取平均值。' "$sup" ''
+repeat_case relocated '修订后面积 A=' '；重新测量面积 B=' '，取平均值。' '' "$sup"
+repeat_case extra '共2组，修订后面积 A=' '；重新测量面积 B=' '，取平均值。' "$sup" ''
+repeat_case extraMove '共2组，修订后面积 A=' '；重新测量面积 B=' '，取平均值。' '' "$sup"
+repeat_case sameOffset '甲组=' '；B=' '，本轮结果详见表格。' '' "$sup"
+for name in shifted extra; do
+  run initial "$name"
+  jq -e '[.changes[].category]==["content"]' "$tmp/result"
+done
+for name in relocated extraMove sameOffset; do
+  run initial "$name"
+  jq -e '[.changes[].category]==["content","format"]' "$tmp/result"
+  grep -q 'A=<mark>2</mark>' "$tmp/report/index.html"
+  grep -q 'B=<mark>2</mark>' "$tmp/report/index.html"
+  if [[ ${2:-} == --example && $name == relocated ]]; then
+    mkdir -p examples/repeated
+    cp "$tmp/report/"* examples/repeated/
+    cp "$tmp/initial.docx" "$tmp/relocated.docx" .tools/word-test/
+  fi
+  run "$name" initial
+  jq -e '[.changes[].category]==["content","format"]' "$tmp/result"
+done

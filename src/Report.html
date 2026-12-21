@@ -8,7 +8,7 @@
 --content:#6a9bcc;--format:#9d87bf;--structure:#cf9f4a;--layout:#a3a096;--media:#788c5d;--visual:#c46686;--bar:72px;
 --serif:"Source Serif 4","Source Serif Pro",Charter,Cambria,Georgia,"Noto Serif","Liberation Serif","Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","Songti SC","Microsoft YaHei",serif;
 --sans:"Segoe UI",system-ui,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
-@media(prefers-color-scheme:dark){:root{--bg:#262624;--tint:#30302e;--tint2:#40403c;--text:#f5f4ee;--muted:#aeaba2;--solid:#f5f4ee;--on-solid:#1f1e1d;
+@media screen and (prefers-color-scheme:dark){:root{--bg:#262624;--tint:#30302e;--tint2:#40403c;--text:#f5f4ee;--muted:#aeaba2;--solid:#f5f4ee;--on-solid:#1f1e1d;
 --del:#663423;--del-text:#fbdccf;--del-soft:#362a25;--ins:#3c5230;--ins-text:#e0edd5;--ins-soft:#2c3228;--mark:#5c4a1b;--mark-text:#f8e8bd}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{scroll-padding-top:calc(var(--bar) + 52px)}
@@ -154,8 +154,8 @@ nav{position:static}:root{--bar:0px}.wide{padding-left:20px;padding-right:20px}.
 .pair,.cols{gap:20px}.unified section,.unified [data-op=Insert] .new,.unified [data-op=Delete] .old{padding:14px 14px 16px}
 section p,.lead{font-size:16px}.list>div,.raw>div{grid-template-columns:minmax(0,1fr);gap:4px}
 }
-@media print{:root{--bg:#fff}nav,aside,.cols,.seen,.keys,details:not([open]),article.now header:before{display:none!important}.page{display:block}.hero{padding-top:0}
-article{padding:10px 0 20px}section,.lead{break-inside:avoid}article.done .body{display:block}del{text-decoration:line-through}ins{text-decoration:underline}.lead.fold{display:block}footer{background:none}}
+@media print{:root{--bg:#fff;color-scheme:light}nav,aside,.cols,.seen,.keys,details:not([open]),article.now header:before{display:none!important}.page{display:block}.wide{padding-inline:0}.hero{padding:0 0 16px}main{padding:0}
+article{padding:8px 0 16px;break-inside:avoid}header{break-after:avoid;margin-bottom:8px}.more:not(:has(details[open])){display:none}.list{max-height:none;overflow:visible}.list>div,section img{break-inside:avoid}article.done .body{display:block}del{text-decoration:line-through}ins{text-decoration:underline}.lead.fold{display:block}footer{background:none;break-inside:avoid}footer .wide{padding:12px 0}.pair{gap:24px}section p,.lead{font-size:15px}section img{max-height:300px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <div class="hero wide"><h1>@@TITLE@@</h1>
