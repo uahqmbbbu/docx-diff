@@ -1,3 +1,4 @@
+using DocRefract.Core.Model;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -6,11 +7,15 @@ using DocRefract.Core;
 
 Console.OutputEncoding = new UTF8Encoding(false);
 const string usage = """
-    docx-diff 原稿.docx 改稿.docx [--out 目录] [--json]
-    默认将 index.html 和 diff.json 写入 report 目录，覆盖同名报告。
-    --json 仅向标准输出写 JSON。与 --out 合用时同时写入报告。
+    docx-diff 原稿.docx 改稿.docx [--out 目录] [--json | --unified | --markdown]
+    --stat 仅统计，--check 仅检查提取警告，可组合并加 --json
+    --only content,format,layout,structure,media,visual  选择类别
+    --ignore-format  --ignore-layout  --section 标题关键词  --context 段数(0–100)
+    默认写 report/index.html 和 diff.json，覆盖同名报告。标准输出模式加 --out 可同时写报告。
+    --version 显示版本。筛选后按入选记录决定退出码。
     退出码 0 无差异，1 有差异，2 出错。
     """;
+if (args is ["--version"]) { Console.WriteLine($"docx-diff {DocRefractVersion.Current} · JSON {DiffReport.CurrentSchemaVersion}"); return 0; }
 if (args is ["--help"] or ["-h"] or [])
 {
     Console.WriteLine(usage);
@@ -20,27 +25,20 @@ if (args is ["--help"] or ["-h"] or [])
 try
 {
     if (args.Length < 2) throw new ArgumentException(usage);
-    string? output = null;
-    bool stdout = false;
-    for (var i = 2; i < args.Length; i++)
-    {
-        switch (args[i])
-        {
-            case "--json": stdout = true; break;
-            case "--out" when i + 1 < args.Length && !args[i+1].StartsWith("--"):
-                output = args[++i]; break;
-            default: throw new ArgumentException(usage);
-        }
-    }
-    var report = new ComparisonService().Compare(args[0], args[1]).Report;
-    var json = JsonSerializer.Serialize(report, new JsonSerializerOptions
+    var options=new AgentOptions(args);
+    var report=options.Select(new ComparisonService().Compare(args[0],args[1]));
+    string? output=options.Output;
+    bool stdout=options.Stdout;
+    var serializer=new JsonSerializerOptions
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
         WriteIndented = true,
         NewLine = "\n",
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
-    });
+    };
+    string? json=null;
+    string FullJson()=>json??=JsonSerializer.Serialize(report,serializer);
     if (!stdout || output != null)
     {
         var folder = Directory.CreateDirectory(output ?? "report").FullName;
@@ -50,7 +48,7 @@ try
         using var before = new Preview(args[0]);
         using var after = new Preview(args[1]);
         var html = Review.Render(report, reader.ReadToEnd(),before,after);
-        WriteFile(Path.Combine(folder, "diff.json"), json + "\n");
+        WriteFile(Path.Combine(folder, "diff.json"), FullJson() + "\n");
         WriteFile(Path.Combine(folder, "index.html"), html);
         if (!stdout)
         {
@@ -60,7 +58,12 @@ try
             foreach (var warning in report.Warnings) Console.Error.WriteLine(warning);
         }
     }
-    if (stdout) Console.Write(json + "\n");
+    if (options.Mode=="--json")
+    {
+        if (!options.Check && !options.Stat) Console.Write(FullJson()+"\n");
+        else Console.WriteLine(JsonSerializer.Serialize(new {report.SchemaVersion,report.Filter,report.Summary,report.Warnings},serializer));
+    }
+    else if (stdout) AgentText.Print(report,options);
     return report.Changes.Count == 0 ? 0 : 1;
 }
 catch (Exception ex)

@@ -32,6 +32,7 @@ public sealed class ComparisonService : IComparisonService
         return new ComparisonResult
         {
             Report = report,
+            Before = before, After = after,
             PolicyFailed = policyFailed,
         };
     }

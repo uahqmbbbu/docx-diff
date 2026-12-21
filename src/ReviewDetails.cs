@@ -60,6 +60,26 @@ static partial class Review
             notes.Append($"<span class='note'>公式 {i+1}　{marked}</span>");
         }
         foreach(var c in info.Citations) Note($"{c.Source}　{c.Display}　{c.Key}");
+        foreach(var c in info.References) Note($"{c.Source}　{c.Display}　{c.Key}");
+        if (info.Numbering!=null && info.Numbering!=other?.Numbering) Note("编号 "+info.Numbering);
+        if (info.CellMerge!=other?.CellMerge) Note(info.CellMerge??"未合并");
+        for(int i=0;i<info.Charts.Count;i++)
+        {
+            var chart=info.Charts[i];
+            var peer=other?.Charts.ElementAtOrDefault(i);
+            if (chart==peer) continue;
+            Note($"图表 {i+1} · {chart.Type}");
+            if (chart.Data!=peer?.Data)
+            {
+                var opposite=peer?.Data ?? "";
+                var marked=original ? Highlight(chart.Data,opposite).Item1 : Highlight(opposite,chart.Data).Item2;
+                notes.Append($"<span class='note'>{marked}</span>");
+            }
+            else if (chart.DefinitionHash!=peer.DefinitionHash)
+                Note("图表定义 "+chart.DefinitionHash[..12]);
+            if (chart.WorkbookHash!=peer?.WorkbookHash) Note("工作簿 "+(chart.WorkbookHash?[..12]??"无"));
+            if (chart.ExternalTarget!=peer?.ExternalTarget) Note("数据源 "+(chart.ExternalTarget??"无"));
+        }
         foreach(var r in info.Revisions)
         {
             var action=r.Kind switch{
@@ -84,6 +104,11 @@ static partial class Review
         var b=change.AfterInfo;
         if (!(a?.Equations??[]).SequenceEqual(b?.Equations??[])) yield return "公式";
         if (change.CitationChange!=null) yield return "引用";
+        if (!(a?.Charts??[]).SequenceEqual(b?.Charts??[])) yield return "图表";
+        if (a?.Numbering!=b?.Numbering) yield return "编号";
+        if (!(a?.References??[]).SequenceEqual(b?.References??[]))
+            foreach(var tag in (a?.References??[]).Concat(b?.References??[]).Select(r=>r.Source switch {
+                "HYPERLINK"=>"链接", "SEQ" or "LISTNUM"=>"编号", _=>"交叉引用" }).Distinct()) yield return tag;
         if (!(a?.Revisions??[]).SequenceEqual(b?.Revisions??[])) yield return "修订";
         if (a?.Comment!=null || b?.Comment!=null) yield return "批注";
         if (a?.Table!=null || b?.Table!=null || (change.BeforeAnchor??change.AfterAnchor)?.Contains("/t[")==true)

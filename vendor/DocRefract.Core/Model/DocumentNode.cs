@@ -7,6 +7,7 @@ public sealed record DocumentNode
 
     public required NodeKind Kind { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore] public int? HeadingLevel { get; init; }
     public string Text { get; init; } = string.Empty;
 
     public string Style { get; init; } = string.Empty;

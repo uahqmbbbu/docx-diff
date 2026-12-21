@@ -51,7 +51,7 @@ internal sealed partial class DiffEngine
                 Sha256 = after.SourceHash,
             },
             Changes = changes,
-            Summary = Summarize(changes),
+            Summary = DiffSummary.From(changes),
             Warnings = before.Warnings
                 .Concat(after.Warnings)
                 .Distinct(StringComparer.Ordinal)
@@ -535,16 +535,6 @@ internal sealed partial class DiffEngine
                Math.Abs(before.Height - after.Height) <= 0.5m;
     }
 
-    private static DiffSummary Summarize(IReadOnlyList<ChangeRecord> changes) => new()
-    {
-        Total = changes.Count,
-        Content = changes.Count(change => change.Category == ChangeCategory.Content),
-        Format = changes.Count(change => change.Category == ChangeCategory.Format),
-        Layout = changes.Count(change => change.Category == ChangeCategory.Layout),
-        Media = changes.Count(change => change.Category == ChangeCategory.Media),
-        Visual = changes.Count(change => change.Category == ChangeCategory.Visual),
-        Structure = changes.Count(change => change.Category == ChangeCategory.Structure),
-    };
 
     private enum AlignmentMove : byte
     {

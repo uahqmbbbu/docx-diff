@@ -96,7 +96,15 @@ internal sealed partial class DocxDocumentExtractor
             source="Word";
             key=code[9..].Trim();
         }
-        else return;
+        else
+        {
+            var fields=code.Split((char[]?)null,2,StringSplitOptions.RemoveEmptyEntries);
+            if(fields.Length!=2) return;
+            var kind=fields[0].ToUpperInvariant();
+            if(kind is "REF" or "PAGEREF" or "NOTEREF" or "HYPERLINK" or "SEQ" or "STYLEREF" or "LISTNUM")
+                info.References.Add(new(kind,fields[1].Trim(),display));
+            return;
+        }
         if(key==null) key="unparsed:"+HashText(code);
         info.Citations.Add(new(source,key,display));
     }

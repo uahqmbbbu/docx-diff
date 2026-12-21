@@ -51,5 +51,11 @@ public sealed record ChangeRecord
                 ? "display" : "reference";
         }
     }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ParagraphContext? BeforeContext { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ParagraphContext? AfterContext { get; init; }
     public decimal Confidence { get; init; } = 1.0m;
 }
+
+public sealed record ParagraphContext(string[] Headings,string[] Previous,string[] Next);

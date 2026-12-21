@@ -126,6 +126,12 @@ static partial class Review
             var raw = change.Category == ChangeCategory.Media && twin != null ? twin : change;
             var detail = raw.BeforeStyle == raw.AfterStyle && raw.BeforeParts == null ? "" :
                 $"<details class='raw'><summary>原始样式数据</summary><div><code>{Styles(raw.BeforeParts,raw.BeforeStyle)}</code><code>{Styles(raw.AfterParts,raw.AfterStyle)}</code></div></details>";
+            if (change.BeforeContext!=null || change.AfterContext!=null)
+            {
+                static string Nearby(ParagraphContext? context,string? text) => context==null ? "" :
+                    E(string.Join("\n",context.Previous))+"\n<strong>"+E(text)+"</strong>\n"+E(string.Join("\n",context.Next));
+                detail+=$"<details class='raw'><summary>段落上下文</summary><div><code class='note'>{Nearby(change.BeforeContext,change.BeforeText)}</code><code class='note'>{Nearby(change.AfterContext,change.AfterText)}</code></div></details>";
+            }
             bool moved = change.BeforeAnchor != null && change.AfterAnchor != null && left != right;
             var location = change.BeforeAnchor == null ? right : moved ? $"{left} → {right}" : left;
             var badges = string.Concat(shown.Select(k=>$"<span class=\"kind\" data-c=\"{k}\">{categories[k]}</span>"));
@@ -156,7 +162,8 @@ static partial class Review
             "@@BEFORE@@" => FileLabel(report.Before,"原稿"), "@@AFTER@@" => FileLabel(report.After,"改稿"),
             "@@COUNT@@" => visible.Count.ToString(),
             "@@TITLE@@" => visible.Count == 0 ? "未发现差异" : $"{visible.Count} 处改动",
-            "@@NOTE@@" => visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
+            "@@NOTE@@" => report.Filter!=null ? "已筛选 · "+E(report.Filter) :
+                visible.Count == 0 ? "在可比较的文字、格式、结构和图片范围内一致。" :
                 visible.Count == report.Changes.Count ? "" : $"由 {report.Changes.Count} 条记录合并而来。",
             "@@OPTIONS@@" => filters, "@@CARDS@@" => cards.ToString(),
             "@@WARN@@" => warning, _ => m.Value

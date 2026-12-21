@@ -98,7 +98,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
             }
 
             var styleMap = BuildStyleMap(main.StyleDefinitionsPart);
-            var images = new ImageExtractionState(nodes, warnings);
+            var images = new ImageExtractionState(nodes, warnings, main);
             ExtractBody(main, body, styleMap, nodes, images);
             ExtractHeaders(main, styleMap, nodes, images);
             ExtractFooters(main, styleMap, nodes, images);
@@ -179,7 +179,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
                 case W.Paragraph paragraph:
                     paragraphIndex++;
                     var paragraphAnchor = $"{prefix}/p[{paragraphIndex:D4}]";
-                    nodes.Add(CreateParagraphNode(paragraph, paragraphAnchor, paragraphKind, styleMap));
+                    nodes.Add(CreateParagraphNode(paragraph, paragraphAnchor, paragraphKind, styleMap, relationshipOwner, images));
                     ExtractImageOccurrences(
                         relationshipOwner,
                         paragraph,
@@ -276,7 +276,7 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
                 nodes.Add(new DocumentNode
                 {
                     Anchor = cellAnchor,
-                    Info = new WordInfo { Table="cell" },
+                    Info = new WordInfo { Table="cell", CellMerge=MergeDescription(cell) },
                     TableKey = HashText(ElementText(cell)),
                     Kind = NodeKind.Section,
                     Style = CanonicalRenderingSignature(cell.TableCellProperties),
@@ -576,14 +576,15 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
         W.Paragraph paragraph,
         string anchor,
         NodeKind kind,
-        IReadOnlyDictionary<string, string> styleMap)
+        IReadOnlyDictionary<string, string> styleMap, OpenXmlPart owner, ImageExtractionState state)
     {
         return new DocumentNode
         {
             Anchor = anchor,
             Kind = kind,
             Text = ExtractionUtilities.NormalizeText(ElementText(paragraph), preserveExplicitControls: true),
-            Info = ReadMarkup(paragraph,styleMap.GetValueOrDefault("\u001edesc:" + paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value)) ?? (kind==NodeKind.Comment ? new WordInfo() : null),
+            HeadingLevel = state.Objects.Heading(paragraph),
+            Info = ReadObjects(owner,state,paragraph,ReadMarkup(paragraph,styleMap.GetValueOrDefault("\u001edesc:" + paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value))) ?? (kind==NodeKind.Comment ? new WordInfo() : null),
             Style = ParagraphStyleSignature(paragraph, styleMap),
             Layout = ParagraphLayoutSignature(paragraph),
         };
@@ -962,11 +963,12 @@ internal sealed partial class DocxDocumentExtractor : IDocumentExtractor
 
     private sealed class ImageExtractionState(
         ICollection<DocumentNode> nodes,
-        ISet<string> warnings)
+        ISet<string> warnings, MainDocumentPart main)
     {
         public ICollection<DocumentNode> Nodes { get; } = nodes;
 
         public ISet<string> Warnings { get; } = warnings;
+        public ObjectIndex Objects { get; } = new(main);
 
         public IDictionary<Uri, string> Hashes { get; } = new Dictionary<Uri, string>();
 
