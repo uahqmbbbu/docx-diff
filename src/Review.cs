@@ -65,7 +65,7 @@ static partial class Review
                 && change.CellChanges == null && oldText == newText && oldText != "";
             var lead = context ? $"<p class=\"lead\">{oldText}</p>" : "";
             if (context) oldText = newText = "";
-            var tags = Topics(change).ToArray();
+            var tags = Topics(change).Distinct().ToArray();
             foreach(var tag in tags) topics[tag]=topics.GetValueOrDefault(tag)+1;
             List<ChangeCategory> shown = [change.Category];
             if (twin != null) shown.Add(twin.Category);

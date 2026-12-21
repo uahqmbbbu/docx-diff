@@ -21,12 +21,11 @@ internal sealed partial class DocxDocumentExtractor
         return parts.Count==0 ? null : string.Join(" · ",parts);
     }
 
-    private sealed class ObjectIndex
+    private sealed partial class ObjectIndex
     {
         public readonly Dictionary<Uri,ChartInfo> Charts = new();
         public readonly Dictionary<OpenXmlPart,Dictionary<string,string>> Links = new();
         private readonly Dictionary<string,OpenXmlElement> instances = new(), definitions = new(), styles = new();
-        private readonly Dictionary<(string,string),string> rules = new();
 
         public ObjectIndex(MainDocumentPart main)
         {
@@ -54,44 +53,19 @@ internal sealed partial class DocxDocumentExtractor
             return int.TryParse(level,out var n) && n is >=0 and <9 ? n : null;
         }
 
-        public string? Numbering(W.Paragraph p,ISet<string> warnings)
-        {
-            string id="", level="";
-            void Read(OpenXmlElement? props)
-            {
-                var num=props?.GetFirstChild<W.NumberingProperties>();
-                if (id=="") id=Attr(num?.GetFirstChild<W.NumberingId>(),"val");
-                if (level=="") level=Attr(num?.GetFirstChild<W.NumberingLevelReference>(),"val");
-            }
-            Read(p.ParagraphProperties);
-            var style=Attr(p.ParagraphProperties?.ParagraphStyleId,"val");
-            for (int i=0;i<MaxStyleInheritanceDepth && (id=="" || level=="") && styles.TryGetValue(style,out var s);i++)
-            {
-                Read(s.GetFirstChild<W.StyleParagraphProperties>());
-                style=Attr(s.GetFirstChild<W.BasedOn>(),"val");
-            }
-            if (id is "" or "0") return null;
-            if (level=="") level="0";
-            if (rules.TryGetValue((id,level),out var cached)) return cached;
-            static OpenXmlElement? Child(OpenXmlElement? e,string name) =>
-                e?.ChildElements.FirstOrDefault(x=>x.LocalName==name);
-            var instance=instances.GetValueOrDefault(id);
-            var definition=definitions.GetValueOrDefault(Attr(Child(instance,"abstractNumId"),"val"));
-            var replace=instance?.ChildElements.FirstOrDefault(e=>e.LocalName=="lvlOverride" && Attr(e,"ilvl")==level);
-            var rule=Child(replace,"lvl") ?? definition?.ChildElements.FirstOrDefault(e=>e.LocalName=="lvl" && Attr(e,"ilvl")==level);
-            if (rule==null) warnings.Add("编号定义不完整，无法还原部分列表规则");
-            string Value(string key)=>Attr(Child(rule,key),"val");
-            var start=Attr(Child(replace,"startOverride") ?? Child(rule,"start"),"val");
-            var restart=Value("lvlRestart");
-            return rules[(id,level)]=$"级别 {level} · {Value("numFmt")} {Value("lvlText")} · 起始 {(start==""?"默认":start)}"
-                +(restart=="" ? "" : " · 重启 "+restart);
-        }
     }
 
     private static WordInfo? ReadObjects(OpenXmlPart owner,ImageExtractionState state,W.Paragraph p,WordInfo? info)
     {
         var index=state.Objects;
-        if (index.Numbering(p,state.Warnings) is {} rule) (info??=new()).Numbering=rule;
+        var numbering=index.Numbering(owner,p,state.Warnings);
+        if (numbering.Rule!=null)
+        {
+            info??=new();
+            info.Numbering=numbering.Rule;
+            info.NumberLabel=numbering.Label;
+        }
+        index.UpdateSequences(owner,p,info,state.Warnings);
         foreach (var e in EnumerateDescendantsBounded(p))
         {
             if ((e is W.Hyperlink || e.LocalName=="hlinkClick") && !HasDeletedRunAncestor(e))

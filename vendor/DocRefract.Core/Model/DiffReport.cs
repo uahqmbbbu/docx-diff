@@ -1,9 +1,9 @@
-// Local schema 1.3 adds references, charts and numbering.
+// Local schema 1.4 adds computed numbering labels.
 namespace DocRefract.Core.Model;
 
 public sealed record DiffReport
 {
-    public const string CurrentSchemaVersion = "1.3";
+    public const string CurrentSchemaVersion = "1.4";
 
     public string SchemaVersion { get; init; } = CurrentSchemaVersion;
 

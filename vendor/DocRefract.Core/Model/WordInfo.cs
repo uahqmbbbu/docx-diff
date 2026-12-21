@@ -1,7 +1,11 @@
 namespace DocRefract.Core.Model;
 
 public sealed record FormatRange(int Start, int Length, string Text, string Style);
-public sealed record Citation(string Source, string Key, string Display);
+public sealed record Citation(string Source, string Key, string Display)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Computed { get; init; }
+}
 public sealed record ChartInfo(string Type, string Data, string DefinitionHash, string? WorkbookHash, string? ExternalTarget);
 public sealed record Revision(string Kind, string Author, string Date, string Text);
 public sealed record CommentInfo(string Id, string Author, string Date, string Quote, string? ParentId);
@@ -14,6 +18,8 @@ public sealed record WordInfo
     public List<Citation> References { get; } = [];
     public List<ChartInfo> Charts { get; } = [];
     public string? Numbering { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NumberLabel { get; set; }
     public string? CellMerge { get; set; }
     public List<Revision> Revisions { get; } = [];
     public CommentInfo? Comment { get; set; }
@@ -25,7 +31,7 @@ public sealed record WordInfo
         Citations.SequenceEqual(other?.Citations ?? []) &&
         References.SequenceEqual(other?.References ?? []) &&
         Charts.SequenceEqual(other?.Charts ?? []) &&
-        Numbering == other?.Numbering &&
+        Numbering == other?.Numbering && NumberLabel == other?.NumberLabel &&
         Revisions.SequenceEqual(other?.Revisions ?? []) &&
         Comment == other?.Comment && Table == other?.Table;
 }

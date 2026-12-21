@@ -60,7 +60,8 @@ static partial class Review
             notes.Append($"<span class='note'>公式 {i+1}　{marked}</span>");
         }
         foreach(var c in info.Citations) Note($"{c.Source}　{c.Display}　{c.Key}");
-        foreach(var c in info.References) Note($"{c.Source}　{c.Display}　{c.Key}");
+        foreach(var c in info.References) Note($"{c.Source}　{c.Display}　{c.Key}"+(c.Computed==null?"":"　推算序号 "+c.Computed));
+        if (info.NumberLabel!=null && info.NumberLabel!=other?.NumberLabel) Note("推算序号 "+info.NumberLabel);
         if (info.Numbering!=null && info.Numbering!=other?.Numbering) Note("编号 "+info.Numbering);
         if (info.CellMerge!=other?.CellMerge) Note(info.CellMerge??"未合并");
         for(int i=0;i<info.Charts.Count;i++)
@@ -105,7 +106,7 @@ static partial class Review
         if (!(a?.Equations??[]).SequenceEqual(b?.Equations??[])) yield return "公式";
         if (change.CitationChange!=null) yield return "引用";
         if (!(a?.Charts??[]).SequenceEqual(b?.Charts??[])) yield return "图表";
-        if (a?.Numbering!=b?.Numbering) yield return "编号";
+        if (a?.Numbering!=b?.Numbering || a?.NumberLabel!=b?.NumberLabel) yield return "编号";
         if (!(a?.References??[]).SequenceEqual(b?.References??[]))
             foreach(var tag in (a?.References??[]).Concat(b?.References??[]).Select(r=>r.Source switch {
                 "HYPERLINK"=>"链接", "SEQ" or "LISTNUM"=>"编号", _=>"交叉引用" }).Distinct()) yield return tag;

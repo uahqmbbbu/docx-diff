@@ -13,7 +13,7 @@ WSL 运行 ./dist/linux-x64/docx-diff examples/before.docx examples/after.docx -
 终端上下文优先使用改稿，删除时使用原稿，--out 指定的目录始终写所选范围的完整 JSON 和 HTML
 --version 查看引擎版本和 JSON 版本
 Agent 读取 changes 中的 category、operation、beforeAnchor、afterAnchor、beforeText、afterText
-JSON 1.3 支持 split、merge 操作，beforeParts 和 afterParts 保留各段原文、位置和样式
+JSON 1.4 支持 split、merge 操作，beforeParts 和 afterParts 保留各段原文、位置和样式
 拆合段与移动并改写归入 structure，move 可同时改变文字，需检查 beforeText 和 afterText
 普通正文相邻 2–6 段支持拆合段识别，confidence 为去除段落边界后的文字相似度，非统计概率
 退出码 0 未发现差异，1 发现差异，2 出错
@@ -21,7 +21,10 @@ beforeInfo 和 afterInfo 提供 formatting、equations、citations、revisions�
 formatting 的 start、length 按归一化段落内的 UTF-16 代码单元计，起点为 0
 citationChange 区分 reference（标识或定位变化）、display（仅显示变化）、unknown（未解析）
 references 记录 REF、PAGEREF、NOTEREF、STYLEREF、SEQ、LISTNUM 和超链接的目标或域参数及显示值，不访问外部链接
-numbering 比较列表级别、编号格式、模板、起始值与重启规则，不模拟 Word 重新计算序号
+numbering 保存列表规则，numberLabel 按文档顺序推算多级序号，支持起始值覆盖和层级重启
+支持十进制、两位补零、英文字母、罗马数字和常用中文数字（1–99），不支持的格式见 warnings
+SEQ 题注的 references[].display 是已保存的显示值，computed 是推算结果，支持递增、重复、重置和按内置标题重启
+只读比较不刷新 Word 域，LISTNUM 和复杂域仍需在 Word 内核查
 charts 比较标准图表定义、公式、缓存数据和嵌入工作簿文件摘要，未逐单元格解析工作簿或读取外部数据源
 cellMerge 说明单元格跨列和横纵合并状态，表格位置仍按物理单元格计算
 表格增删行列的 cellChanges 保留各节点记录，位置按物理单元格计算
@@ -35,6 +38,7 @@ licenses/ 第三方许可
 ./test-complex.sh 验证拆段、合段、移动改写和易误配用例，依赖 zip 和 jq
 ./test-word.sh 验证格式、公式、引用域、图片、表格和协作记录，依赖 unzip、zip 和 jq
 ./test-objects.sh 验证引用、链接、编号、图表、合并单元格、输出格式和筛选，依赖 unzip、zip 和 jq
+./test-numbering.sh 验证多级列表、样式继承、重启和 SEQ 题注，依赖 unzip、zip 和 jq
 ./test-history.sh 读取本地 testdata/paper-history，需 Node.js、jq、unzip，生成 report/history/index.html
 历史回归依赖本地私有样稿，公开仓库与发行包均不含该数据
 仅空白分片或改字造成的区间偏移不计为格式变化

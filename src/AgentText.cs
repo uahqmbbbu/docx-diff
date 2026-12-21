@@ -67,9 +67,10 @@ internal static class AgentText
     {
         if(info==null) yield break;
         if(format) foreach(var f in info.Formatting) yield return $"@{f.Start} {f.Style} {f.Text}";
+        if(info.NumberLabel!=other?.NumberLabel && info.NumberLabel!=null) yield return "推算序号 "+info.NumberLabel;
         if(info.Numbering!=other?.Numbering && info.Numbering!=null) yield return "编号 "+info.Numbering;
         if(!info.References.SequenceEqual(other?.References??[]) || !info.Citations.SequenceEqual(other?.Citations??[]))
-            foreach(var r in info.References.Concat(info.Citations)) yield return $"{r.Source} {r.Display} → {r.Key}";
+            foreach(var r in info.References.Concat(info.Citations)) yield return $"{r.Source} {r.Display} → {r.Key}"+(r.Computed==null?"":" 推算序号 "+r.Computed);
         if(!info.Equations.SequenceEqual(other?.Equations??[]))
             foreach(var e in info.Equations) yield return "公式 "+e;
         if(!info.Revisions.SequenceEqual(other?.Revisions??[]))
