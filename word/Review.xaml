@@ -44,6 +44,33 @@
       <Setter Property="BorderBrush" Value="#D8D4C9"/>
       <Setter Property="Background" Value="#FFFEFC"/>
     </Style>
+    <Style x:Key="Step" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource Ink}"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="box" Background="{TemplateBinding Background}" CornerRadius="8">
+              <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                    Stroke="{TemplateBinding Foreground}" StrokeThickness="2" StrokeLineJoin="Round"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="{StaticResource Rust}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Background" Value="#71341F"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="box" Property="Background" Value="#E8E5DD"/>
+                <Setter Property="Foreground" Value="#79766D"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="File" TargetType="Button" BasedOn="{StaticResource Quiet}">
       <Setter Property="Margin" Value="0,0,0,10"/>
       <Setter Property="Padding" Value="0"/>
@@ -239,18 +266,24 @@
           </WrapPanel>
         </StackPanel>
       </ScrollViewer>
-      <Border Grid.Row="1" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
-        <DockPanel x:Name="Footer" Margin="24,13" LastChildFill="False">
-          <Button x:Name="Seen" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="标记已看" ToolTip="切换已看状态  Ctrl+Enter"/>
-          <Button x:Name="Locate" DockPanel.Dock="Right" Content="定位原文" Padding="9,8" Margin="0,0,5,0"/>
-          <Button x:Name="Previous" Padding="10,10" ToolTip="上一项  Shift+F8" AutomationProperties.Name="上一项">
-            <Path Stroke="#46453E" StrokeThickness="1.6" Data="M7,1 L1,7 L7,13"/>
-          </Button>
-          <TextBlock x:Name="Position" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="13" Margin="7,0"/>
-          <Button x:Name="Next" Padding="10,10" ToolTip="下一项  F8" AutomationProperties.Name="下一项">
-            <Path Stroke="#46453E" StrokeThickness="1.6" Data="M1,1 L7,7 L1,13"/>
-          </Button>
-        </DockPanel>
+      <Border x:Name="NavigationBar" Grid.Row="1" Background="#FAF9F6"
+              BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+        <Grid x:Name="Footer" Margin="24,13">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Grid x:Name="Steps" Width="154" HorizontalAlignment="Left" ToolTip="向上滚动查看上一项，向下滚动查看下一项">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Button x:Name="Previous" Style="{StaticResource Step}" Tag="M8,2 L2,8 L8,14"
+                    ToolTip="上一项  Shift+F8" AutomationProperties.Name="上一项"/>
+            <TextBlock x:Name="Position" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                       Foreground="{StaticResource Ink}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+            <Button x:Name="Next" Grid.Column="2" Style="{StaticResource Step}" Tag="M2,2 L8,8 L2,14"
+                    ToolTip="下一项  F8" AutomationProperties.Name="下一项"/>
+          </Grid>
+          <StackPanel x:Name="Actions" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="Locate" Content="定位原文" Padding="9,8" Margin="0,0,5,0"/>
+            <Button x:Name="Seen" Style="{StaticResource Primary}" Content="标记已看" ToolTip="切换已看状态  Ctrl+Enter"/>
+          </StackPanel>
+        </Grid>
       </Border>
     </Grid>
   </Grid>

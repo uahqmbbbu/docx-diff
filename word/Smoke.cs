@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -76,6 +77,71 @@ namespace DocxDiff.WordReview
             View.UpdateLayout();
             View.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(delegate { }));
             View.UpdateLayout();
+        }
+
+        private static bool Wheel(IInputElement source, int delta, int time)
+        {
+            var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, time, delta) {
+                RoutedEvent = Mouse.PreviewMouseWheelEvent };
+            source.RaiseEvent(args);
+            return args.Handled;
+        }
+
+        private void TestReaderNavigation()
+        {
+            var page = Find<ScrollViewer>("Page");
+            var next = Find<Button>("Next");
+            var prev = Find<Button>("Previous");
+            Snapshot("word-narrow", 258, 700);
+            Assert(!prev.IsEnabled && next.IsEnabled && next.ActualWidth >= 32 &&
+                next.TranslatePoint(new Point(next.ActualWidth, next.ActualHeight), View).Y <=
+                seen.TranslatePoint(new Point(), View).Y, "Navigation fits above actions in the Word pane");
+            var inline = article.Children.OfType<Border>().Select(b => b.Child).OfType<StackPanel>()
+                .SelectMany(s => s.Children.OfType<TextBlock>()).SelectMany(b => b.Inlines.OfType<Run>()).First();
+            Assert(Wheel(inline, 120, 5) && list.SelectedIndex == 0, "Wheel over formatted text at first item");
+            Assert(Wheel(next, -60, 10) && list.SelectedIndex == 0, "Accumulate touchpad deltas");
+            Assert(Wheel(next, -60, 20) && list.SelectedIndex == 1, "Wheel down over navigation");
+            Assert(Wheel(next, -120, 30) && list.SelectedIndex == 2 && !next.IsEnabled, "Last item");
+            Assert(Wheel(Find<Grid>("Footer"), -120, 40) && list.SelectedIndex == 2, "No wrapping");
+            Assert(Wheel(prev, 120, 50) && list.SelectedIndex == 1, "Wheel up");
+            Arrange(390, 1200);
+            Assert(page.ScrollableHeight == 0 && Wheel(article, 120, 60) && list.SelectedIndex == 0,
+                "Short text switches directly");
+            var highlighted = article.Children.OfType<Border>().Select(b => b.Child).OfType<StackPanel>()
+                .SelectMany(s => s.Children.OfType<TextBlock>()).SelectMany(b => b.Inlines.OfType<Run>())
+                .First(r => r.Text == "calculated");
+            Assert(Wheel(highlighted, -120, 65) && list.SelectedIndex == 1, "Wheel on a changed word advances");
+            MoveBy(-1);
+            Arrange(258, 360);
+            Assert(page.ScrollableHeight > 0 && !Wheel(article, -120, 70) && list.SelectedIndex == 0,
+                "Long text keeps native scrolling");
+            page.ScrollToBottom();
+            Arrange(258, 360);
+            Assert(Wheel(article, -120, 80) && list.SelectedIndex == 0, "Stop on the last lines");
+            for (int t = 180; t <= 980; t += 100)
+                Assert(Wheel(article, -120, t) && list.SelectedIndex == 0, "Continuous wheel stays at the bottom");
+            Assert(Wheel(article, -60, 1430) && list.SelectedIndex == 0, "Discard partial motion at edge");
+            Assert(Wheel(article, -60, 1440) && list.SelectedIndex == 1, "A new gesture advances after pause");
+            Arrange(258, 360);
+            Assert(page.VerticalOffset == 0 && page.ScrollableHeight > 0, "Next item opens at top");
+            page.ScrollToBottom();
+            Arrange(258, 360);
+            Assert(!Wheel(article, 120, 2100), "Upward scrolling reads the current item");
+            page.ScrollToTop();
+            Arrange(258, 360);
+            Assert(Wheel(article, 120, 2200) && list.SelectedIndex == 1, "Stop at top");
+            Assert(!Wheel(article, -120, 2210) && list.SelectedIndex == 1, "Reverse to read without waiting");
+            Assert(Wheel(article, 120, 2250) && list.SelectedIndex == 1, "Reversing at an edge still protects the item");
+            Assert(Wheel(article, 120, 2700) && list.SelectedIndex == 0, "A new gesture can go back");
+            Arrange(258, 360);
+            Assert(!Wheel(article, -120, 3100), "Read again");
+            page.ScrollToBottom();
+            Arrange(258, 360);
+            Assert(Wheel(next, -120, 3110) && list.SelectedIndex == 1, "Footer bypasses the pause");
+            MoveBy(-1);
+            Arrange(390, 780);
+            Assert(next.TranslatePoint(new Point(next.ActualWidth, 0), View).X <=
+                locate.TranslatePoint(new Point(), View).X, "Actions do not cover the arrow");
         }
 
         private void Snapshot(string name, int width, int height)
@@ -380,6 +446,7 @@ namespace DocxDiff.WordReview
                 pane.Analyze();
                 pane.Drain();
                 Assert(pane.report != null && pane.shown.Count == 3, "Triple UI: " + pane.Find<TextBlock>("Message").Text);
+                pane.TestReaderNavigation();
                 Assert(pane.Selected.Title.Contains("部分采纳") && pane.Selected.Place.Contains("第 1 段") &&
                     pane.Selected.Details.Contains("298"), "Mixed decisions");
                 var markedWords = pane.article.Children.OfType<Border>().Select(b => b.Child).OfType<StackPanel>()
@@ -400,6 +467,8 @@ namespace DocxDiff.WordReview
                 Assert(pane.shown.Count == 2, "Unread filter");
                 pane.risks.IsChecked = true;
                 Assert(pane.shown.Count == 1 && pane.Selected.Risk, "Risk filter");
+                Wheel(pane.Find<Grid>("Footer"), -120, 100);
+                Assert(pane.list.SelectedIndex == 0 && !pane.Find<Button>("Next").IsEnabled, "Respect filtered items");
                 pane.query.Text = "missing";
                 Assert(pane.shown.Count == 0 && !pane.seen.IsEnabled, "Empty results");
                 pane.Analyze();

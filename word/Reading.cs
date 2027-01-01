@@ -102,7 +102,12 @@ namespace DocxDiff.WordReview
             Find<Button>("Keep").Content = choice == Intent.Keep ? "✓  拟采纳" : "拟采纳";
             Find<Button>("Drop").Content = choice == Intent.Drop ? "✓  拟放弃" : "拟放弃";
             article.Children.Clear();
-            if (scroll) Find<ScrollViewer>("Page").ScrollToTop();
+            if (scroll)
+            {
+                scrollingText = false;
+                wheelDelta = 0;
+                Find<ScrollViewer>("Page").ScrollToTop();
+            }
             if (card == null)
             {
                 article.Children.Add(Line(report.Cards.Count == 0 ? "没有发现改动" : "没有匹配的审阅项", 21, Ink, 24, true));

@@ -113,6 +113,10 @@ namespace DocxDiff.WordReview
                 if (narrow && ItemsControl.ContainerFromElement(list, e.OriginalSource as DependencyObject) is ListBoxItem)
                     SetIndex(false);
             };
+            // Word can report an inline Run as the event source. Route by the owning
+            // controls instead of passing a text element to the visual tree API.
+            Find<ScrollViewer>("Page").PreviewMouseWheel += ReaderWheel;
+            Find<Border>("NavigationBar").PreviewMouseWheel += ReaderWheel;
             View.PreviewKeyDown += Keys;
             View.SizeChanged += delegate { Layout(); };
             Find<Grid>("Progress").SizeChanged += delegate { UpdateProgress(); };
@@ -206,13 +210,55 @@ namespace DocxDiff.WordReview
             Find<TextBlock>("Title").ToolTip = replay != null ? String.Join("\n", replay.Drafts.Select(d => d.ToString())) :
                 reading ? String.Join("\n", analysis.Paths) : null;
             Find<DockPanel>("Top").Margin = narrow ? new Thickness(10, 9, 10, 9) : new Thickness(24, 12, 24, 12);
-            Find<DockPanel>("Footer").Margin = narrow ? new Thickness(8, 10, 8, 10) : new Thickness(28, 15, 28, 15);
+            Find<Grid>("Footer").Margin = narrow ? new Thickness(8, 10, 8, 10) : new Thickness(28, 15, 28, 15);
+            bool stacked = width < 370 && window != null && replay == null;
+            var steps = Find<Grid>("Steps");
+            steps.HorizontalAlignment = stacked ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            var actions = Find<StackPanel>("Actions");
+            Grid.SetRow(actions, stacked ? 1 : 0);
+            actions.HorizontalAlignment = stacked ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            actions.Margin = new Thickness(0, stacked ? 7 : 0, 0, 0);
             var columns = Find<Grid>("Workspace").ColumnDefinitions;
             columns[0].Width = narrow ? new GridLength(showIndex ? 1 : 0, GridUnitType.Star) :
                 new GridLength(Math.Max(276, Math.Min(338, width * .30)));
             columns[1].Width = new GridLength(narrow && showIndex ? 0 : 1, GridUnitType.Star);
             article.Margin = narrow ? new Thickness(20, 23, 20, 32) : new Thickness(44, 35, 44, 45);
             if (reading && !filtering) Display(false);
+        }
+
+        private const int WheelPauseMs = 450;
+        private int wheelDelta, wheelTime;
+        private bool scrollingText;
+
+        private void ReaderWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (Busy || Selected == null || e.Delta == 0 || Keyboard.Modifiers != ModifierKeys.None) return;
+            var page = sender as ScrollViewer;
+            bool paused = unchecked((uint)(e.Timestamp - wheelTime)) >= WheelPauseMs;
+            wheelTime = e.Timestamp;
+
+            // An ongoing scroll belongs to the text, including inertia at either edge.
+            // Leave movement within the text to WPF. The footer always navigates.
+            if (page != null && page.ScrollableHeight > .5)
+            {
+                bool canScroll = e.Delta < 0 ? page.VerticalOffset < page.ScrollableHeight - .5
+                                             : page.VerticalOffset > .5;
+                if (canScroll || (scrollingText && !paused))
+                {
+                    scrollingText = true;
+                    wheelDelta = 0;
+                    e.Handled = !canScroll;
+                    return;
+                }
+            }
+            scrollingText = false;
+            e.Handled = true;
+            if (paused || Math.Sign(wheelDelta) != Math.Sign(e.Delta)) wheelDelta = 0;
+            wheelDelta += e.Delta;
+            if (Math.Abs(wheelDelta) < Mouse.MouseWheelDeltaForOneLine) return;
+            int step = -Math.Sign(wheelDelta);
+            wheelDelta = 0;
+            MoveBy(step);
         }
 
         private void Keys(object sender, KeyEventArgs e)
